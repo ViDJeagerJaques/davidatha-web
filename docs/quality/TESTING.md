@@ -5,7 +5,7 @@
 | Project | Personal Digital Ecosystem |
 | Phase | 05 — Development Preparation |
 | Batch | 02 — Quality & Agent Governance |
-| Version | v0.1.3 |
+| Version | v0.1.4 |
 | Status | Draft — Pending Development Review |
 | Owner | Project Owner |
 
@@ -203,7 +203,7 @@ DoR: task disetujui, FR/AC relevan jelas, scope dan dependencies diketahui, envi
 
 ## 13. Evidence dan CI strategy
 
-Simpan command aktual, timestamp, commit SHA, environment, exit code, test ID, hasil mentah dan ringkasan; screenshot/trace hanya jika benar-benar dihasilkan dan disanitasi. Jangan menyertakan cookie, secret, data privat atau signed URL. CI Planned: PR ke main, frozen lockfile, lint/typecheck/test/build sesuai scope, integration/E2E pada resource terisolasi; permissions minimal, tidak menjalankan kode PR tidak tepercaya dengan secret produksi. Required checks, artifact retention, quota dan script aktual Pending Verification. Tidak ada CI yang dibuat di batch ini.
+Simpan command aktual, timestamp, commit SHA, environment, exit code, test ID, hasil mentah dan ringkasan; screenshot/trace hanya jika benar-benar dihasilkan dan disanitasi. Jangan menyertakan cookie, secret, data privat atau signed URL. Workflow foundation pada PR menjalankan frozen lockfile, lint, typecheck, unit, migration dan integration pada PostgreSQL disposable, E2E, build, peer check dan audit; permissions minimal tanpa secret produksi. Periksa run aktual untuk commit yang direview. Branch protection, required checks, artifact retention dan quota tetap Pending Verification.
 
 ## 14. Review test hasil AI
 
@@ -225,3 +225,4 @@ Gunakan pnpm test untuk unit, pnpm test:integration pada database test terisolas
 | v0.1.1 | 6 Desember 2026 | QA-020–031 dan gate aksesibilitas, UI, performa dan retensi. |
 | v0.1.2 | 6 Desember 2026 | Batch 03: commands unit/integration/E2E dan batas bukti CI. |
 | v0.1.3 | 6 Desember 2026 | Remediasi Batch 03: autentikasi password CI dan negative build server-only. |
+| v0.1.4 | 6 Desember 2026 | Selaraskan status workflow CI dengan implementasi; required checks tetap menunggu verifikasi. |
