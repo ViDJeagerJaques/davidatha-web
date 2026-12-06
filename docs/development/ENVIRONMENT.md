@@ -5,7 +5,7 @@
 | Project | Personal Digital Ecosystem |
 | Phase | 05 — Development Preparation |
 | Batch | 01 — Development Foundation |
-| Version | v0.1.1 |
+| Version | v0.1.4 |
 | Status | Draft — Pending Development Review |
 | Owner | Project Owner |
 | References | [TECH_STACK](../architecture/TECH_STACK.md), [INFRASTRUCTURE](../architecture/INFRASTRUCTURE.md), [DATABASE](../architecture/DATABASE.md), [AUTHORIZATION](../security/AUTHORIZATION.md), [PRIVACY](../security/PRIVACY.md) |
@@ -178,9 +178,18 @@ Batas upload dan request ditetapkan setelah verifikasi kuota. Pantau penggunaan;
 
 REV-04/07/09/14/16/17/22/24/27/28 tetap terbuka secara teknis. REV-26 belum terkonfirmasi. Bawa ke TASKS/TESTING batch berikutnya: versi kompatibel, schema Better Auth, root/subtype constraint, upload integrity, rate limiter, session policy, restore drill, RPO/RTO, schedule backup, compiler CSP/protocol, kuota aktual. Koreksi label kebijakan recovery API/AUTHORIZATION dan retention INTEGRATIONS perlu dilakukan terpisah; OD-03/04 sudah Approved. Tidak ada modifikasi baseline di sini.
 
+## Implementasi lokal Batch 03 — untuk review
+
+Gunakan APP_ENV development atau test; Preview dan Production ditolak sampai isolasi diverifikasi. DATABASE_URL hanya untuk migration dengan role owner; DATABASE_RUNTIME_URL untuk koneksi runtime dengan role non-owner tanpa CREATE atau TEMP. Keduanya harus menunjuk 127.0.0.1:5432 ke pasangan database dan role lokal yang sesuai. Isi credential langsung dalam .env.local atau .env.test.local yang tidak dilacak; encode karakter khusus password pada URL. Jangan tampilkan atau simpan nilai credential dalam laporan. Tes hanya menggunakan data sintetis pada database test khusus. Nama dan loopback bukan bukti cukup untuk isolasi cloud.
+
+Jalankan pnpm db:generate untuk menghasilkan SQL dan review; pnpm db:migrate test atau pnpm db:migrate development memeriksa target, identitas, privilege, membership, akses silang, hash riwayat migration dan snapshot sebelum migration. Preflight server menolak APP_ENV invalid sebelum membuka port. Tidak ada migration otomatis pada startup. Rollback transaksi bukan downgrade migration atau pemulihan backup.
+
 ## 19. Riwayat revisi
 
 | Versi | Tanggal | Perubahan |
 |---|---|---|
 | v0.1.0 | 6 Desember 2026 | Rancangan environment terisolasi, registry, verifikasi dan workflow operasional; semua pengujian Not Run. |
 | v0.1.1 | 6 Desember 2026 | DEV-REV-01; perjelas storage boundary, fallback lokal dan negative test. |
+| v0.1.2 | 6 Desember 2026 | Batch 03: guard dan workflow PostgreSQL lokal; isolasi cloud tetap belum diverifikasi. |
+| v0.1.3 | 6 Desember 2026 | Remediasi Batch 03: preflight server dan validasi riwayat migration. |
+| v0.1.4 | 6 Desember 2026 | Pisahkan hak runtime DML dan owner migration. |

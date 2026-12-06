@@ -5,7 +5,7 @@
 | Project | Personal Digital Ecosystem |
 | Phase | 05 — Development Preparation |
 | Batch | 01 — Development Foundation |
-| Version | v0.1.5 |
+| Version | v0.1.10 |
 | Status | Design Baseline Approved · Bootstrap dalam review |
 | Owner | Project Owner |
 | References | [CONTEXT.md](CONTEXT.md), [PRD](docs/product/PRD.md), [ROADMAP](docs/product/ROADMAP.md), [TECH_STACK](docs/architecture/TECH_STACK.md), [ARCHITECTURE](docs/architecture/ARCHITECTURE.md) |
@@ -60,7 +60,7 @@ flowchart LR
 
 ## 5. Struktur repository
 
-**Aktual yang dapat diperiksa:** paket dokumentasi Phase 01–04 memuat CONTEXT.md dan 20 dokumen di docs/content, docs/product, docs/architecture, docs/security. Paket Phase 01–06 memuat 30 dokumen Markdown, termasuk Design System dan UI/UX final. Repository GitHub, source tree, package.json, migration, dan CI aktual belum diperiksa; jangan menganggap struktur di bawah sudah ada.
+**Aktual yang dapat diperiksa:** paket dokumentasi Phase 01–04 memuat CONTEXT.md dan 20 dokumen di docs/content, docs/product, docs/architecture, docs/security. Paket Phase 01–06 memuat 30 dokumen Markdown, termasuk Design System dan UI/UX final. Repository saat ini memiliki bootstrap aplikasi, migration foundation dan workflow CI; diagram struktur di bawah tetap target bertahap, bukan jaminan seluruh direktori telah tersedia.
 
 **Target — Proposed** (nama folder detail mengikuti review saat setup, bukan perubahan route produk):
 
@@ -91,7 +91,7 @@ flowchart LR
 
 Aplikasi bootstrap masih dalam pengembangan dan belum menyediakan fitur produk, database, atau autentikasi. Repository: https://github.com/ViDJeagerJaques/davidatha-web.
 
-Gunakan Node.js 24 LTS dan pnpm 11.25.0. Pastikan pnpm tersedia di terminal pengembang; fallback runtime agent bukan instalasi global. Setelah memperoleh repository, jalankan `pnpm install --frozen-lockfile`. Tidak diperlukan environment variable atau database untuk bootstrap ini. Jangan menggunakan data atau credential produksi.
+Gunakan Node.js 24 LTS dan pnpm 11.25.0. Pastikan pnpm tersedia di terminal pengembang; fallback runtime agent bukan instalasi global. Setelah memperoleh repository, jalankan `pnpm install --frozen-lockfile`. Untuk menjalankan aplikasi, isi `APP_ENV=development` di `.env.local` berdasarkan `.env.example`. Database belum diperlukan untuk bootstrap; Preview dan Production tetap dinonaktifkan sampai isolasi diverifikasi. Jangan menggunakan data atau credential produksi.
 
 ## 7. Perintah pengembangan
 
@@ -102,8 +102,14 @@ Gunakan Node.js 24 LTS dan pnpm 11.25.0. Pastikan pnpm tersedia di terminal peng
 | `pnpm typecheck` | Generasi tipe Next.js dan pemeriksaan TypeScript |
 | `pnpm build` | Build lokal |
 | `pnpm start` | Menjalankan hasil build lokal |
+| `pnpm test` | Tes unit |
+| `pnpm test:integration` | Tes PostgreSQL sintetis terisolasi |
+| `pnpm test:e2e` | Smoke test Chromium lokal |
+| `pnpm db:generate` | Menghasilkan migration untuk direview |
+| `pnpm db:migrate test` | Menerapkan migration pada target test lokal terverifikasi |
+| `pnpm db:migrate development` | Menerapkan migration pada target development lokal terverifikasi |
 
-Testing foundation, CI, konfigurasi environment dan migration dilaksanakan pada task terkait; belum tersedia pada bootstrap. ESLint 9.39.5 ditandai tidak lagi didukung; evaluasi alternatif yang kompatibel dan disetujui pada TASK-009 sebelum release.
+Testing foundation dan CI tersedia untuk review; periksa hasil GitHub Actions pada commit PR terbaru. Gunakan `.env.local` dan `.env.test.local` terpisah dengan `APP_ENV` yang cocok, `DATABASE_URL` owner khusus migration dan `DATABASE_RUNTIME_URL` role runtime terbatas; file tersebut diabaikan Git. Database test harus disposable, terisolasi dan hanya memakai data sintetis. Jangan memakai data atau credential produksi. Migration tidak berjalan otomatis saat startup; periksa target dan review SQL sebelum menjalankan. ESLint 9.39.5 ditandai tidak lagi didukung; evaluasi alternatif yang kompatibel dan disetujui pada TASK-009 sebelum release.
 
 ## 8. Testing dan quality gate
 
@@ -215,3 +221,8 @@ Backlog [TASKS](docs/product/TASKS.md) membawa REV-03/04/07/09/11/12/13/14/16/17
 
 | v0.1.4 | 6 Desember 2026 | TASK-004: dokumentasikan bootstrap lokal, prasyarat dan script aktual. |
 | v0.1.5 | 6 Desember 2026 | TASK-004: generasi route types sebelum typecheck dan perlindungan file lokal. |
+| v0.1.6 | 6 Desember 2026 | Batch 03: konfigurasi lokal awal dan pembatasan environment; verifikasi masih berlangsung. |
+| v0.1.7 | 6 Desember 2026 | Batch 03: perintah environment, migration dan pengujian lokal; CI menunggu verifikasi remote. |
+| v0.1.8 | 6 Desember 2026 | Remediasi Batch 03: preflight startup, server-only dan CI PostgreSQL berpassword. |
+| v0.1.9 | 6 Desember 2026 | Selaraskan status repository dan bukti CI dengan implementasi yang tersedia. |
+| v0.1.10 | 6 Desember 2026 | Pisahkan credential runtime terbatas dari owner migration. |

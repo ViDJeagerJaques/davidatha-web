@@ -5,7 +5,7 @@
 | Project | Personal Digital Ecosystem |
 | Phase | 05 — Development Preparation |
 | Batch | 02 — Quality & Agent Governance |
-| Version | v0.1.1 |
+| Version | v0.1.6 |
 | Status | Draft — Pending Development Review |
 | Owner | Project Owner |
 
@@ -203,7 +203,7 @@ DoR: task disetujui, FR/AC relevan jelas, scope dan dependencies diketahui, envi
 
 ## 13. Evidence dan CI strategy
 
-Simpan command aktual, timestamp, commit SHA, environment, exit code, test ID, hasil mentah dan ringkasan; screenshot/trace hanya jika benar-benar dihasilkan dan disanitasi. Jangan menyertakan cookie, secret, data privat atau signed URL. CI Planned: PR ke main, frozen lockfile, lint/typecheck/test/build sesuai scope, integration/E2E pada resource terisolasi; permissions minimal, tidak menjalankan kode PR tidak tepercaya dengan secret produksi. Required checks, artifact retention, quota dan script aktual Pending Verification. Tidak ada CI yang dibuat di batch ini.
+Simpan command aktual, timestamp, commit SHA, environment, exit code, test ID, hasil mentah dan ringkasan; screenshot/trace hanya jika benar-benar dihasilkan dan disanitasi. Jangan menyertakan cookie, secret, data privat atau signed URL. Workflow foundation pada PR menjalankan frozen lockfile, lint, typecheck, unit, migration dan integration pada PostgreSQL disposable, E2E, build, peer check dan audit; permissions minimal tanpa secret produksi. Periksa run aktual untuk commit yang direview. Branch protection, required checks, artifact retention dan quota tetap Pending Verification.
 
 ## 14. Review test hasil AI
 
@@ -213,9 +213,24 @@ Review assertion terhadap acceptance criteria, pastikan test dapat gagal ketika 
 
 REV-03 domain validation; REV-04 Better Auth schema; REV-07 staged table mapping; REV-09 provider budget; REV-11 API contracts; REV-12 idempotency; REV-13 external identity; REV-14 credential lifecycle; REV-16 compiler CSP; REV-17 resource limits; REV-22 session lifecycle; REV-24 rate limiter; REV-26 belum terkonfirmasi; REV-27 media gate; REV-28 compiler message protocol. Koreksi redaksional recovery API, retention INTEGRATIONS, recovery codes AUTHORIZATION tetap backlog; OD-03/04 telah disetujui. RPO/RTO/jadwal backup, kompatibilitas toolchain, quota dan mekanisme aktual Pending Verification. Tidak ada test, migration, deployment, coverage atau benchmark yang dijalankan.
 
+## Implementasi pengujian Batch 03 — untuk review
+
+Gunakan pnpm test untuk unit, pnpm test:integration pada database test terisolasi dengan fixture sintetis, dan pnpm test:e2e untuk Chromium lokal. Workflow foundation memakai PostgreSQL disposable dengan autentikasi password dan credential sintetis job, contents: read, tanpa secret atau deployment production. Simulasi kegagalan lokal bukan bukti hasil GitHub Actions aktual. ESLint 9 tidak lagi didukung; penyelesaian kompatibel memerlukan review dan approval sebelum release.
+
+## Evaluasi ESLint Batch 03
+
+ESLint 9.39.5 telah EOL. Kandidat ESLint 10.16.0 tidak memenuhi peer eslint-plugin-import 2.32.0, eslint-plugin-jsx-a11y 6.10.2 dan eslint-plugin-react 7.37.5 yang terpakai konfigurasi Next saat diperiksa. Alternatif untuk evaluasi adalah konfigurasi flat dengan @next/eslint-plugin-next 16.5.0 dan plugin lain yang menyatakan dukungan ESLint 10, misalnya eslint-plugin-react-hooks 7.1.1, typescript-eslint 8.74.0, eslint-plugin-import-x 4.19.0 dan eslint-plugin-react-a11y 3.2.1. Kesesuaian versi dan lisensi langsung tercatat dari metadata registry; kesetaraan aturan, resolver, perilaku aksesibilitas dan regresi belum dibuktikan. Migrasi dapat menghilangkan aturan config Next dan karena itu tidak boleh diterapkan tanpa analisis parity, test dan approval dependency DEV-07. Audit saat ini bukan pengganti dukungan upstream. Keputusan release pemilik tetap diperlukan.
+
+Disposition untuk review pemilik: pertahankan ESLint 9.39.5 sementara pada lint development dan CI foundation. Mitigasi: pertahankan lockfile dan lint, jalankan CI PR dengan permission minimum tanpa secret produksi, dan tinjau advisory yang berlaku melalui gate audit. Sebelum release P0, selesaikan migrasi lint yang didukung dengan peer kompatibel dan bukti parity aturan, atau catat pengecualian terbatas yang disetujui pemilik dengan penanggung jawab, tanggal kedaluwarsa, dan kondisi penghentian jika muncul advisory yang memengaruhi pipeline. Audit hijau tetap wajib sesuai gate yang berlaku.
+
 ## 16. Revision history
 
 | Version | Tanggal | Perubahan |
 |---|---|---|
 | v0.1.0 | 6 Desember 2026 | Strategi quality, register test baseline, gate dan DoD sesuai DEV-01–11 dan DEV-REV-02. |
 | v0.1.1 | 6 Desember 2026 | QA-020–031 dan gate aksesibilitas, UI, performa dan retensi. |
+| v0.1.2 | 6 Desember 2026 | Batch 03: commands unit/integration/E2E dan batas bukti CI. |
+| v0.1.3 | 6 Desember 2026 | Remediasi Batch 03: autentikasi password CI dan negative build server-only. |
+| v0.1.4 | 6 Desember 2026 | Selaraskan status workflow CI dengan implementasi; required checks tetap menunggu verifikasi. |
+| v0.1.5 | 6 Desember 2026 | Catat alternatif ESLint 10 dan batas parity yang masih harus diuji. |
+| v0.1.6 | 6 Desember 2026 | Catat mitigasi ESLint EOL dan keputusan yang diperlukan sebelum release. |
