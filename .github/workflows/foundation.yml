@@ -1,0 +1,61 @@
+name: Foundation checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:19@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      APP_ENV: test
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Provision isolated synthetic test databases
+        shell: bash
+        run: |
+          test_password="$(openssl rand -hex 24)"
+          echo "::add-mask::$test_password"
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -v test_password="$test_password" <<'SQL'
+          CREATE ROLE davidatha_dev_user LOGIN;
+          CREATE ROLE davidatha_test_user LOGIN PASSWORD :'test_password';
+          CREATE DATABASE davidatha_dev OWNER davidatha_dev_user;
+          CREATE DATABASE davidatha_test OWNER davidatha_test_user;
+          REVOKE CONNECT ON DATABASE davidatha_dev FROM PUBLIC;
+          REVOKE CONNECT ON DATABASE davidatha_test FROM PUBLIC;
+          SQL
+          printf 'APP_ENV=test\nDATABASE_URL=postgresql://davidatha_test_user:%s@127.0.0.1:5432/davidatha_test\n' "$test_password" > .env.test.local
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm db:migrate test
+      - run: pnpm test:integration
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+      - run: pnpm build
+      - run: pnpm peers check
+      - run: pnpm audit
