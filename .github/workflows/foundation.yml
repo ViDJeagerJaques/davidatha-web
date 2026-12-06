@@ -52,6 +52,8 @@ jobs:
           REVOKE CONNECT ON DATABASE davidatha_dev FROM PUBLIC;
           REVOKE CONNECT ON DATABASE davidatha_test FROM PUBLIC;
           SQL
+          PGPASSWORD="$dev_password" psql -h 127.0.0.1 -U davidatha_dev_user -d davidatha_dev -c 'SELECT 1' >/dev/null
+          PGPASSWORD="$test_password" psql -h 127.0.0.1 -U davidatha_test_user -d davidatha_test -c 'SELECT 1' >/dev/null
           if PGPASSWORD=wrong psql -h 127.0.0.1 -U davidatha_test_user -d davidatha_test -c 'SELECT 1' >/dev/null 2>&1; then exit 1; fi
           if PGPASSWORD="$dev_password" psql -h 127.0.0.1 -U davidatha_dev_user -d davidatha_test -c 'SELECT 1' >/dev/null 2>&1; then exit 1; fi
           if PGPASSWORD="$test_password" psql -h 127.0.0.1 -U davidatha_test_user -d davidatha_dev -c 'SELECT 1' >/dev/null 2>&1; then exit 1; fi
