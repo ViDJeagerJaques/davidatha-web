@@ -1,10 +1,10 @@
 # TASK-007 — Pemetaan bertahap untuk review
 
-Version: v0.1.3 — 6 Desember 2026. Status: Draft untuk review; tidak mengubah keputusan produk atau mengklaim schema fisik final. Sumber atribut, PK, FK, nullability, unique, check, indeks dan sensitivitas setiap tabel tetap [DATA_DICTIONARY](DATA_DICTIONARY.md); referensi tersebut bersifat proposal dan memerlukan review semantik REV-03/07. AC dan prioritas mengikuti PRD dan TASKS, bukan ditetapkan ulang di sini.
+Version: v0.1.4 — 6 Desember 2026. Status: Draft untuk review; tidak mengubah keputusan produk atau mengklaim schema fisik final. Sumber atribut, PK, FK, nullability, unique, check, indeks dan sensitivitas setiap tabel tetap [DATA_DICTIONARY](DATA_DICTIONARY.md); referensi tersebut bersifat proposal dan memerlukan review semantik REV-03/07. AC dan prioritas mengikuti PRD dan TASKS, bukan ditetapkan ulang di sini.
 
 | Tahap | Tabel/model | Task dan batas |
 |---|---|---|
-| Foundation yang disetujui untuk TASK-008 | categories/MOD-045; tags/MOD-046 | UUID PK; name/domain wajib; unique (domain,name); categories parent_id nullable self-FK RESTRICT, IX-001. Validator nonblank/domain dan pencegahan siklus masih memerlukan enforcement sebelum dipakai CMS. Tidak ada publication atau visibility pada tabel ini; akses terkait konten harus melalui kebijakan parent. |
+| Foundation yang disetujui untuk TASK-008 | categories/MOD-045; tags/MOD-046 | UUID PK; name/domain wajib; unique (domain,name); categories parent_id nullable self-FK RESTRICT, IX-001. CHECK nama menolak nilai kosong setelah trim SQL. Normalisasi nama, allowlist domain, kesesuaian domain parent dan pencegahan siklus harus diverifikasi pada TASK-016 sebelum jalur tulis CMS dipakai. Tidak ada publication atau visibility pada tabel ini; akses terkait konten harus melalui kebijakan parent. |
 | P0 Shared CMS | content_items/shared; content_categories/MOD-045; content_tags/MOD-046 | TASK-016/017/018: root dan satu subtype yang sesuai harus atomik termasuk Draft; lock_version bukan dedup. Lifecycle/visibility terpisah dan output publik allowlist. FK/unique pada dictionary; jangan membangun root sendirian. |
 | P0 Media | media_assets/MOD-044; content_media/MOD-044 | TASK-019/020: staging dan final berbeda, verifikasi final bytes, distribusi private-by-default; transaction dan kompensasi storage/DB perlu diuji. |
 | P0 Profile/Portfolio | home_configurations/MOD-001; now_activities/MOD-002; profiles/MOD-003; social_links/MOD-004; certificates/MOD-005; curriculum_vitae/MOD-006; contact_methods/MOD-007; projects/MOD-008; repository_references/MOD-010; technologies/MOD-011; project_technologies/MOD-008/011 | TASK-022/023/024; root/subtype atomik, FK dan hak media diperiksa; publikasi project memerlukan title, summary, contribution. Kolom null tidak otomatis gagal Draft. |
@@ -21,16 +21,29 @@ Version: v0.1.3 — 6 Desember 2026. Status: Draft untuk review; tidak mengubah 
 | Operasi | Requirement dan task | Input/output dan guard | Transaksi, error dan idempotency |
 |---|---|---|---|
 | OP-001/002/009 | FR-001/015/176–178; TASK-013/020/024 | Validator kind/slug/ID dan parent; public DTO allowlist, 404 tanpa bocor; no-store untuk konten revocable | Baca saja; filter pada server; akses media mengharuskan objek Verified dan izin |
-| OP-010–015 | FR-091–095, OD-03; TASK-010–013 | Validator provider, challenge dan sesi; tidak ada FullAdmin sebelum TOTP | Session/recovery provider perlu verifikasi; replay ditolak; tidak blind retry |
+| OP-010–013/015 | FR-090–095, OD-03; TASK-010–013 | Validator provider, challenge dan sesi; tidak ada FullAdmin sebelum TOTP | Session/recovery provider perlu verifikasi; replay ditolak; tidak blind retry |
+| OP-014 | FR-175 Proposed; TASK-015 | FullAdmin, password saat ini dan password baru; hanya acknowledgement | Reauthentication dan revocation mengikuti kontrak API; detail Proposed tetap tunduk pada approval. |
 | OP-020–025/027–030 | FR-096–099, FR-101–104 dan FR-178; TASK-016–018 | FullAdmin, ID/kind/version dan input allowlist; DTO admin terlindungi; preview no-store | Root/subtype atomik, stale version conflict, dedup create dan retry ambigu perlu bukti; OD-05 restore Draft |
 | OP-033–035 | FR-011/015/016/062/189; TASK-022/023 | Validator atribut/domain dan URL; output canonical, tidak ada data palsu | Root/subtype/relasi atomik; error validasi aman |
 | OP-043 | FR-073/132; TASK-025 | FullAdmin, keys typed allowlist; DTO tanpa secret | Update atomik dengan audit; kontrak spesifik menunggu review |
-| OP-050–054 | FR-004/106/176/186; TASK-019/020 | FullAdmin untuk upload/attach; grant hanya staging; hanya final Verified berizin | Finalisasi kondisional, duplicate aman hanya jika identitas objek sama; DB/storage kompensasi dan orphan policy |
+| OP-050–052/054 | FR-004/106/176/206; TASK-019/020, integrasi editor TASK-021 | FullAdmin untuk upload/attach; grant hanya staging; hanya final Verified berizin | Finalisasi kondisional, duplicate aman hanya jika identitas objek sama; DB/storage kompensasi dan orphan policy; saat gagal, referensi lama tetap utuh (AC-206). |
 | OP-080–082 | FR-130/131; TASK-026/027 | FullAdmin/fresh auth atau operator lokal terpisah, manifest tervalidasi | Isolated restore, hold distribusi dan owner approval; jangan restore sesi lama |
 
 Status requirement: FR-090–099 dan FR-101–104 berstatus Accepted; FR-175–178 dan FR-189 berstatus Proposed Requirement Detail dan tidak boleh dianggap disetujui sebagai detail implementasi. OP-026/FR-100 adalah P2, OP-031/032 adalah P1, dan OP-053/FR-107 adalah P1; referensi FR-186 pada OP-052 juga P1. FEAT-043 dan FEAT-088 berstatus Pending Review untuk prioritas; AI Provider telah Superseded oleh DEC-029. Gunakan AC bernomor sama dalam PRD untuk verifikasi, dan eskalasi detail Proposed sebelum implementasi jika approval diwajibkan.
 
 REV-03 validator per domain dan REV-11 bentuk DTO/error tetap perlu review modul sebelum implementasi. REV-07 tahap lain di atas belum merupakan persetujuan schema fisik. REV-26 tetap Pending Verification. BL-01–04 dan BL-09 relevan pada P0; BL-05–07 P1 dan BL-08 P2 tidak menjadi prasyarat foundation. Source of truth tetap PRD, API, DATA_DICTIONARY dan TASKS. Pemetaan ini dikelompokkan sebagai orientasi; validator, DTO, error dan bukti AC spesifik setiap operasi harus diselesaikan pada task modul sebelum implementasi, bukan dianggap selesai oleh tabel kelompok.
+
+## Gate handoff sebelum implementasi modul
+
+| Task | Detail yang perlu ditutup sebelum modul dipakai |
+|---|---|
+| TASK-013/016–018 | Matriks akses dan DTO publik/admin, invariant root + subtype termasuk Draft, lifecycle/visibility, retry dan idempotency. Buktikan dengan uji negatif dan rollback sesuai API/AUTHORIZATION. |
+| TASK-019–021 | Verifikasi staging/final serta izin parent dan media, DTO tanpa data internal, dan kegagalan attach yang mempertahankan referensi lama. |
+| TASK-022–025 | Cocokkan field dan aturan publikasi dengan AC modul. Tetapkan validator, allowlist DTO, dan interaksi featured/navigation sebelum mengubah schema atau kontrak. |
+| TASK-026/027 | Manifest, output operasi, izin operator, distribution hold dan restore terisolasi. |
+| TASK-030/046/058 | Selesaikan detail P1/P2 dan keputusan prioritas terbuka pada scope yang sesuai. Tidak menambah syarat bagi foundation. |
+
+Carry-over aman selama pemakaian pertama menunggu gate di atas dan perubahan material memperoleh persetujuan. Verifikasi TASK-007 tetap mencakup review mapping subset foundation dan handoff ini.
 
 ## Inventaris constraint dari data dictionary
 
@@ -104,3 +117,4 @@ Salinan ini hanya memudahkan review; validator, lifecycle, visibility dan bounda
 | v0.1.1 | 6 Desember 2026 | Koreksi prioritas website P1 dan bedakan otomatisasi Lighthouse serta versi proyek Pending Review. |
 | v0.1.2 | 6 Desember 2026 | Bedakan requirement Accepted, Proposed, Pending Review dan Superseded serta prioritas OP-026/031/032. |
 | v0.1.3 | 6 Desember 2026 | Tegaskan status FR-189 dan prioritas P1 pada kontrak media; rincian per operasi tetap gate task modul. |
+| v0.1.4 | 6 Desember 2026 | Tambah traceability asset picker, pemetaan OP-014 dan gate handoff modul. |

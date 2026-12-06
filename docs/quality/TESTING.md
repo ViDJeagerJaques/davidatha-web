@@ -5,7 +5,7 @@
 | Project | Personal Digital Ecosystem |
 | Phase | 05 — Development Preparation |
 | Batch | 02 — Quality & Agent Governance |
-| Version | v0.1.5 |
+| Version | v0.1.6 |
 | Status | Draft — Pending Development Review |
 | Owner | Project Owner |
 
@@ -221,6 +221,8 @@ Gunakan pnpm test untuk unit, pnpm test:integration pada database test terisolas
 
 ESLint 9.39.5 telah EOL. Kandidat ESLint 10.16.0 tidak memenuhi peer eslint-plugin-import 2.32.0, eslint-plugin-jsx-a11y 6.10.2 dan eslint-plugin-react 7.37.5 yang terpakai konfigurasi Next saat diperiksa. Alternatif untuk evaluasi adalah konfigurasi flat dengan @next/eslint-plugin-next 16.5.0 dan plugin lain yang menyatakan dukungan ESLint 10, misalnya eslint-plugin-react-hooks 7.1.1, typescript-eslint 8.74.0, eslint-plugin-import-x 4.19.0 dan eslint-plugin-react-a11y 3.2.1. Kesesuaian versi dan lisensi langsung tercatat dari metadata registry; kesetaraan aturan, resolver, perilaku aksesibilitas dan regresi belum dibuktikan. Migrasi dapat menghilangkan aturan config Next dan karena itu tidak boleh diterapkan tanpa analisis parity, test dan approval dependency DEV-07. Audit saat ini bukan pengganti dukungan upstream. Keputusan release pemilik tetap diperlukan.
 
+Disposition untuk review pemilik: pertahankan ESLint 9.39.5 sementara pada lint development dan CI foundation. Mitigasi: pertahankan lockfile dan lint, jalankan CI PR dengan permission minimum tanpa secret produksi, dan tinjau advisory yang berlaku melalui gate audit. Sebelum release P0, selesaikan migrasi lint yang didukung dengan peer kompatibel dan bukti parity aturan, atau catat pengecualian terbatas yang disetujui pemilik dengan penanggung jawab, tanggal kedaluwarsa, dan kondisi penghentian jika muncul advisory yang memengaruhi pipeline. Audit hijau tetap wajib sesuai gate yang berlaku.
+
 ## 16. Revision history
 
 | Version | Tanggal | Perubahan |
@@ -231,3 +233,4 @@ ESLint 9.39.5 telah EOL. Kandidat ESLint 10.16.0 tidak memenuhi peer eslint-plug
 | v0.1.3 | 6 Desember 2026 | Remediasi Batch 03: autentikasi password CI dan negative build server-only. |
 | v0.1.4 | 6 Desember 2026 | Selaraskan status workflow CI dengan implementasi; required checks tetap menunggu verifikasi. |
 | v0.1.5 | 6 Desember 2026 | Catat alternatif ESLint 10 dan batas parity yang masih harus diuji. |
+| v0.1.6 | 6 Desember 2026 | Catat mitigasi ESLint EOL dan keputusan yang diperlukan sebelum release. |
