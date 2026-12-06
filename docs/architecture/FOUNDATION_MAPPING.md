@@ -1,6 +1,6 @@
 # TASK-007 — Pemetaan bertahap untuk review
 
-Version: v0.1.1 — 6 Desember 2026. Status: Draft untuk review; tidak mengubah keputusan produk atau mengklaim schema fisik final. Sumber atribut, PK, FK, nullability, unique, check, indeks dan sensitivitas setiap tabel tetap [DATA_DICTIONARY](DATA_DICTIONARY.md); referensi tersebut bersifat proposal dan memerlukan review semantik REV-03/07. AC dan prioritas mengikuti PRD dan TASKS, bukan ditetapkan ulang di sini.
+Version: v0.1.2 — 6 Desember 2026. Status: Draft untuk review; tidak mengubah keputusan produk atau mengklaim schema fisik final. Sumber atribut, PK, FK, nullability, unique, check, indeks dan sensitivitas setiap tabel tetap [DATA_DICTIONARY](DATA_DICTIONARY.md); referensi tersebut bersifat proposal dan memerlukan review semantik REV-03/07. AC dan prioritas mengikuti PRD dan TASKS, bukan ditetapkan ulang di sini.
 
 | Tahap | Tabel/model | Task dan batas |
 |---|---|---|
@@ -22,11 +22,13 @@ Version: v0.1.1 — 6 Desember 2026. Status: Draft untuk review; tidak mengubah 
 |---|---|---|---|
 | OP-001/002/009 | FR-001/015/176–178; TASK-013/020/024 | Validator kind/slug/ID dan parent; public DTO allowlist, 404 tanpa bocor; no-store untuk konten revocable | Baca saja; filter pada server; akses media mengharuskan objek Verified dan izin |
 | OP-010–015 | FR-091–095, OD-03; TASK-010–013 | Validator provider, challenge dan sesi; tidak ada FullAdmin sebelum TOTP | Session/recovery provider perlu verifikasi; replay ditolak; tidak blind retry |
-| OP-020–025/027–030 | FR-096–104/178; TASK-016–018 | FullAdmin, ID/kind/version dan input allowlist; DTO admin terlindungi; preview no-store | Root/subtype atomik, stale version conflict, dedup create dan retry ambigu perlu bukti; OD-05 restore Draft |
+| OP-020–025/027–030 | FR-096–099, FR-101–104 dan FR-178; TASK-016–018 | FullAdmin, ID/kind/version dan input allowlist; DTO admin terlindungi; preview no-store | Root/subtype atomik, stale version conflict, dedup create dan retry ambigu perlu bukti; OD-05 restore Draft |
 | OP-033–035 | FR-011/015/016/062/189; TASK-022/023 | Validator atribut/domain dan URL; output canonical, tidak ada data palsu | Root/subtype/relasi atomik; error validasi aman |
 | OP-043 | FR-073/132; TASK-025 | FullAdmin, keys typed allowlist; DTO tanpa secret | Update atomik dengan audit; kontrak spesifik menunggu review |
 | OP-050–054 | FR-004/106/176/186; TASK-019/020 | FullAdmin untuk upload/attach; grant hanya staging; hanya final Verified berizin | Finalisasi kondisional, duplicate aman hanya jika identitas objek sama; DB/storage kompensasi dan orphan policy |
 | OP-080–082 | FR-130/131; TASK-026/027 | FullAdmin/fresh auth atau operator lokal terpisah, manifest tervalidasi | Isolated restore, hold distribusi dan owner approval; jangan restore sesi lama |
+
+Status requirement: FR-090–099 dan FR-101–104 berstatus Accepted; FR-175–178 berstatus Proposed Requirement Detail dan tidak boleh dianggap disetujui sebagai detail implementasi. OP-026/FR-100 adalah P2, sedangkan OP-031/032 adalah P1. FEAT-043 dan FEAT-088 berstatus Pending Review untuk prioritas; AI Provider telah Superseded oleh DEC-029. Gunakan AC bernomor sama dalam PRD untuk verifikasi, dan eskalasi detail Proposed sebelum implementasi jika approval diwajibkan.
 
 REV-03 validator per domain dan REV-11 bentuk DTO/error tetap perlu review modul sebelum implementasi. REV-07 tahap lain di atas belum merupakan persetujuan schema fisik. REV-26 tetap Pending Verification. BL-01–04 dan BL-09 relevan pada P0; BL-05–07 P1 dan BL-08 P2 tidak menjadi prasyarat foundation. Source of truth tetap PRD, API, DATA_DICTIONARY dan TASKS.
 
@@ -100,3 +102,4 @@ Salinan ini hanya memudahkan review; validator, lifecycle, visibility dan bounda
 |---|---|---|
 | v0.1.0 | 6 Desember 2026 | Inventaris bertahap dan kontrak P0 untuk review. |
 | v0.1.1 | 6 Desember 2026 | Koreksi prioritas website P1 dan bedakan otomatisasi Lighthouse serta versi proyek Pending Review. |
+| v0.1.2 | 6 Desember 2026 | Bedakan requirement Accepted, Proposed, Pending Review dan Superseded serta prioritas OP-026/031/032. |
