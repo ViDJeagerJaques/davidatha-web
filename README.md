@@ -5,8 +5,8 @@
 | Project | Personal Digital Ecosystem |
 | Phase | 05 — Development Preparation |
 | Batch | 01 — Development Foundation |
-| Version | v0.1.3 |
-| Status | Design Baseline Approved · Development Not Started |
+| Version | v0.1.5 |
+| Status | Design Baseline Approved · Bootstrap dalam review |
 | Owner | Project Owner |
 | References | [CONTEXT.md](CONTEXT.md), [PRD](docs/product/PRD.md), [ROADMAP](docs/product/ROADMAP.md), [TECH_STACK](docs/architecture/TECH_STACK.md), [ARCHITECTURE](docs/architecture/ARCHITECTURE.md) |
 
@@ -87,33 +87,23 @@ flowchart LR
   public/                # static public assets only
 ```
 
-## 6. Prasyarat dan instalasi (Planned)
+## 6. Prasyarat dan instalasi
 
-1. Verifikasi Node.js LTS, pnpm, Next.js, React, TypeScript dan driver PostgreSQL yang kompatibel; catat versi di konfigurasi repository setelah persetujuan.
-2. Siapkan Git dan editor. Setelah repository dan aksesnya dikonfirmasi, clone URL resmi milik proyek (belum diketahui di batch ini).
-3. Setelah package.json dan lockfile tersedia, instal dependency yang sudah disetujui menggunakan `pnpm install --frozen-lockfile`. Untuk bootstrap pertama, pembuatan manifest dan lockfile dilakukan dalam task tersendiri.
-4. Siapkan environment lokal berdasarkan [ENVIRONMENT.md](docs/development/ENVIRONMENT.md). Jangan menggunakan credential atau data produksi.
-5. Setelah schema dan migration disetujui, jalankan migration hanya pada database lokal/nonproduksi. Gunakan fixture sintetis dan provisioning admin terkendali; jangan membuat akun demo produksi.
-6. Jalankan dev server dan akses URL lokal yang dilaporkan terminal setelah script tersedia. Jangan menganggap port atau hostname tertentu sudah dikonfigurasi.
+Aplikasi bootstrap masih dalam pengembangan dan belum menyediakan fitur produk, database, atau autentikasi. Repository: https://github.com/ViDJeagerJaques/davidatha-web.
+
+Gunakan Node.js 24 LTS dan pnpm 11.25.0. Pastikan pnpm tersedia di terminal pengembang; fallback runtime agent bukan instalasi global. Setelah memperoleh repository, jalankan `pnpm install --frozen-lockfile`. Tidak diperlukan environment variable atau database untuk bootstrap ini. Jangan menggunakan data atau credential produksi.
 
 ## 7. Perintah pengembangan
 
-Seluruh script berikut **Planned**; nama akhir dan perilaku diverifikasi terhadap package.json. Tidak dijalankan pada batch dokumentasi ini.
-
 | Perintah | Tujuan |
 |---|---|
-| `node --version`, `pnpm --version`, `git --version` | Pemeriksaan prasyarat |
-| `pnpm install --frozen-lockfile` | Instalasi reproducible setelah lockfile tersedia |
-| `pnpm dev` | Development server |
+| `pnpm dev` | Menjalankan server development lokal |
 | `pnpm lint` | Pemeriksaan lint |
-| `pnpm typecheck` | Pemeriksaan tipe |
-| `pnpm test` | Unit/integration tests yang dikonfigurasi |
-| `pnpm test:e2e` | Playwright E2E |
-| `pnpm build` | Build produksi lokal |
+| `pnpm typecheck` | Generasi tipe Next.js dan pemeriksaan TypeScript |
+| `pnpm build` | Build lokal |
 | `pnpm start` | Menjalankan hasil build lokal |
-| `pnpm db:generate`, `pnpm db:migrate` | Kandidat script Drizzle; verifikasi nama dan target sebelum eksekusi |
 
-Migration bukan bagian dari startup aplikasi. Review SQL, validasi environment, uji migration pada database terisolasi, siapkan backup dan rollback sebelum operasi produksi; detail di DATABASE dan ENVIRONMENT.
+Testing foundation, CI, konfigurasi environment dan migration dilaksanakan pada task terkait; belum tersedia pada bootstrap. ESLint 9.39.5 ditandai tidak lagi didukung; evaluasi alternatif yang kompatibel dan disetujui pada TASK-009 sebelum release.
 
 ## 8. Testing dan quality gate
 
@@ -222,3 +212,6 @@ Backlog [TASKS](docs/product/TASKS.md) membawa REV-03/04/07/09/11/12/13/14/16/17
 
 | v0.1.2 | 6 Desember 2026 | B02-01: konsolidasi 28 dokumen, indeks TASKS, status artefak vs repository aktual. |
 | v0.1.3 | 6 Desember 2026 | Inventaris 30 dokumen, scope desain final dan handoff development. |
+
+| v0.1.4 | 6 Desember 2026 | TASK-004: dokumentasikan bootstrap lokal, prasyarat dan script aktual. |
+| v0.1.5 | 6 Desember 2026 | TASK-004: generasi route types sebelum typecheck dan perlindungan file lokal. |

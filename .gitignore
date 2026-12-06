@@ -1,0 +1,34 @@
+node_modules/
+.next/
+out/
+.env*
+!.env.example
+*.log
+*.dump
+*.sql.gz
+*.backup
+*.bak
+backups/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+
+# Generated Next.js declarations
+next-env.d.ts
+
+# Local credentials and private exports
+.vercel/
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa
+id_ed25519
+*.dump.gz
+*.sql.zip
+*.sqlite
+*.sqlite3
+*.db
