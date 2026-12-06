@@ -5,7 +5,7 @@
 | Project | Personal Digital Ecosystem |
 | Phase | 05 — Development Preparation |
 | Batch | 01 — Development Foundation |
-| Version | v0.1.4 |
+| Version | v0.1.5 |
 | Status | Design Baseline Approved · Bootstrap dalam review |
 | Owner | Project Owner |
 | References | [CONTEXT.md](CONTEXT.md), [PRD](docs/product/PRD.md), [ROADMAP](docs/product/ROADMAP.md), [TECH_STACK](docs/architecture/TECH_STACK.md), [ARCHITECTURE](docs/architecture/ARCHITECTURE.md) |
@@ -99,11 +99,11 @@ Gunakan Node.js 24 LTS dan pnpm 11.25.0. Pastikan pnpm tersedia di terminal peng
 |---|---|
 | `pnpm dev` | Menjalankan server development lokal |
 | `pnpm lint` | Pemeriksaan lint |
-| `pnpm typecheck` | Pemeriksaan TypeScript |
+| `pnpm typecheck` | Generasi tipe Next.js dan pemeriksaan TypeScript |
 | `pnpm build` | Build lokal |
 | `pnpm start` | Menjalankan hasil build lokal |
 
-Testing foundation, CI, konfigurasi environment dan migration dilaksanakan pada task terkait; belum tersedia pada bootstrap.
+Testing foundation, CI, konfigurasi environment dan migration dilaksanakan pada task terkait; belum tersedia pada bootstrap. ESLint 9.39.5 ditandai tidak lagi didukung; evaluasi alternatif yang kompatibel dan disetujui pada TASK-009 sebelum release.
 
 ## 8. Testing dan quality gate
 
@@ -214,3 +214,4 @@ Backlog [TASKS](docs/product/TASKS.md) membawa REV-03/04/07/09/11/12/13/14/16/17
 | v0.1.3 | 6 Desember 2026 | Inventaris 30 dokumen, scope desain final dan handoff development. |
 
 | v0.1.4 | 6 Desember 2026 | TASK-004: dokumentasikan bootstrap lokal, prasyarat dan script aktual. |
+| v0.1.5 | 6 Desember 2026 | TASK-004: generasi route types sebelum typecheck dan perlindungan file lokal. |
