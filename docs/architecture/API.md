@@ -5,7 +5,7 @@
 | Field | Value |
 |---|---|
 | Document Name | API.md |
-| Version | v0.1.2 |
+| Version | v0.1.3 |
 | Status | Draft — Pending Final Approval |
 | Phase | Phase 04 |
 | Owner | David Atha |
@@ -72,7 +72,7 @@ Provider Better Auth menggunakan handler framework yang didokumentasikan oleh ve
 | OP-012 | signOut / provider POST | session cookie | cabut sesi dan hapus cookie | idempotent secara logis; gagal server tetap laporkan | FR-095 |
 | OP-013 | getAdminSession / server only | cookie | full session atau deny; tidak ekspor token | fail closed saat DB unavailable | FR-093, FR-094 |
 | OP-014 | changePassword / protected provider POST | FullAdmin, currentPassword, newPassword | kebijakan password dan reauthentication; acknowledgement | invalid/conflict; revoke sesi sesuai kebijakan | FR-175 (proposed detail) |
-| OP-015 | enrollment / recovery / provider operations | bootstrap terbatas atau FullAdmin + reauth; recovery challenge | konfirmasi TOTP; recovery code single-use | tidak memberi akses admin sebelum faktor sah; recovery policy pending | SEC-02, FR-093 |
+| OP-015 | enrollment / recovery / provider operations | bootstrap terbatas atau FullAdmin + reauth; recovery challenge | konfirmasi TOTP; recovery code single-use | tidak memberi akses admin sebelum faktor sah; recovery policy OD-03 approved; mekanisme Pending Technical Verification | SEC-02, FR-093 |
 
 Reset akun tanpa faktor kedua tidak boleh menghasilkan akses penuh. OD-03 menyetujui recovery codes single-use dan pemulihan lokal terkendali sebagai jalur terakhir. Bentuk provider, atomic consumption, revocation, konfigurasi cookie dan rate limit menunggu Technical Verification.
 
@@ -241,3 +241,4 @@ FR-204/205 (P2) menilai OP-043 dan `website_settings` sebagai jalur reuse. Gunak
 | v0.1.0 | 2026-12-05 | Initial technical contract draft with Technical Review addendum; no implementation. |
 | v0.1.1 | 6 Desember 2026 | REV-01/02/18/19/29, OD-01/02/03/04/05; targeted reconciliation, no runtime tests. |
 | v0.1.2 | 6 Desember 2026 | Label recovery serta reuse operasi pengaturan dan media. |
+| v0.1.3 | 6 Desember 2026 | TASK-002: selaraskan label OP-015 dengan OD-03; mekanisme tetap menunggu verifikasi. |
