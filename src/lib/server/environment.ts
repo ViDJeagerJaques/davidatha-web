@@ -7,24 +7,25 @@ export function validateEnvironment(value: string | undefined, vercelEnvironment
   throw new Error("APP_ENV must be development or test; preview and production are disabled");
 }
 
-export function validateDatabaseUrl(value: string | undefined, environment: LocalEnvironment): string {
+export function validateDatabaseUrl(value: string | undefined, environment: LocalEnvironment, purpose: "migration" | "runtime" = "migration"): string {
   if (!value) throw new Error("DATABASE_URL is required for database operations");
   let url: URL;
   try { url = new URL(value); } catch { throw new Error("Invalid DATABASE_URL"); }
   const expected = environment === "test" ? "/davidatha_test" : "/davidatha_dev";
-  const expectedRole = environment === "test" ? "davidatha_test_user" : "davidatha_dev_user";
+  const expectedRole = `davidatha_${environment === "test" ? "test" : "dev"}_${purpose === "runtime" ? "runtime" : "user"}`;
   if (url.username !== expectedRole || !["postgres:", "postgresql:"].includes(url.protocol) || url.hostname !== "127.0.0.1" || url.port !== "5432" || url.pathname !== expected || url.search || url.hash || !url.username || !url.password) {
     throw new Error("Database target is not an approved isolated local target");
   }
   return value;
 }
 
-export type DatabaseIdentity = { db: string; role: string; owner: string; rolsuper: boolean; rolcreatedb: boolean; rolcreaterole: boolean; rolbypassrls: boolean; rolreplication: boolean; cross_connect: boolean; memberships: number };
+export type DatabaseIdentity = { db: string; role: string; owner: string; rolsuper: boolean; rolcreatedb: boolean; rolcreaterole: boolean; rolbypassrls: boolean; rolreplication: boolean; cross_connect: boolean; memberships: number; schema_create: boolean; db_create: boolean; db_temp: boolean };
 
-export function validateDatabaseIdentity(row: DatabaseIdentity | undefined, environment: LocalEnvironment): void {
+export function validateDatabaseIdentity(row: DatabaseIdentity | undefined, environment: LocalEnvironment, purpose: "migration" | "runtime" = "migration"): void {
   const database = environment === "test" ? "davidatha_test" : "davidatha_dev";
-  const role = environment === "test" ? "davidatha_test_user" : "davidatha_dev_user";
-  if (!row || row.db !== database || row.role !== role || row.owner !== role || row.rolsuper || row.rolcreatedb || row.rolcreaterole || row.rolbypassrls || row.rolreplication || row.cross_connect || row.memberships !== 0) throw new Error("Database identity or privileges invalid");
+  const owner = environment === "test" ? "davidatha_test_user" : "davidatha_dev_user";
+  const role = purpose === "runtime" ? owner.replace(/_user$/, "_runtime") : owner;
+  if (!row || row.db !== database || row.role !== role || row.owner !== owner || (purpose === "runtime" && (row.schema_create || row.db_create || row.db_temp)) || row.rolsuper || row.rolcreatedb || row.rolcreaterole || row.rolbypassrls || row.rolreplication || row.cross_connect || row.memberships !== 0) throw new Error("Database identity or privileges invalid");
 }
 
-export const databaseIdentityQuery = `select current_database() as db, current_user as role, pg_get_userbyid(d.datdba) as owner, r.rolsuper, r.rolcreatedb, r.rolcreaterole, r.rolbypassrls, r.rolreplication, has_database_privilege(current_user, $1, 'CONNECT') as cross_connect, (select count(*)::int from pg_auth_members m where m.member=r.oid) as memberships from pg_database d join pg_roles r on r.rolname=current_user where d.datname=current_database()`;
+export const databaseIdentityQuery = `select current_database() as db, current_user as role, pg_get_userbyid(d.datdba) as owner, r.rolsuper, r.rolcreatedb, r.rolcreaterole, r.rolbypassrls, r.rolreplication, has_database_privilege(current_user, $1, 'CONNECT') as cross_connect, has_schema_privilege(current_user, 'public', 'CREATE') as schema_create, has_database_privilege(current_user, current_database(), 'CREATE') as db_create, has_database_privilege(current_user, current_database(), 'TEMPORARY') as db_temp, (select count(*)::int from pg_auth_members m where m.member=r.oid) as memberships from pg_database d join pg_roles r on r.rolname=current_user where d.datname=current_database()`;

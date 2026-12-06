@@ -5,7 +5,7 @@
 | Project | Personal Digital Ecosystem |
 | Phase | 05 — Development Preparation |
 | Batch | 02 — Quality & Agent Governance |
-| Version | v0.1.4 |
+| Version | v0.1.5 |
 | Status | Draft — Pending Development Review |
 | Owner | Project Owner |
 
@@ -217,6 +217,10 @@ REV-03 domain validation; REV-04 Better Auth schema; REV-07 staged table mapping
 
 Gunakan pnpm test untuk unit, pnpm test:integration pada database test terisolasi dengan fixture sintetis, dan pnpm test:e2e untuk Chromium lokal. Workflow foundation memakai PostgreSQL disposable dengan autentikasi password dan credential sintetis job, contents: read, tanpa secret atau deployment production. Simulasi kegagalan lokal bukan bukti hasil GitHub Actions aktual. ESLint 9 tidak lagi didukung; penyelesaian kompatibel memerlukan review dan approval sebelum release.
 
+## Evaluasi ESLint Batch 03
+
+ESLint 9.39.5 telah EOL. Kandidat ESLint 10.16.0 tidak memenuhi peer eslint-plugin-import 2.32.0, eslint-plugin-jsx-a11y 6.10.2 dan eslint-plugin-react 7.37.5 yang terpakai konfigurasi Next saat diperiksa. Alternatif untuk evaluasi adalah konfigurasi flat dengan @next/eslint-plugin-next 16.5.0 dan plugin lain yang menyatakan dukungan ESLint 10, misalnya eslint-plugin-react-hooks 7.1.1, typescript-eslint 8.74.0, eslint-plugin-import-x 4.19.0 dan eslint-plugin-react-a11y 3.2.1. Kesesuaian versi dan lisensi langsung tercatat dari metadata registry; kesetaraan aturan, resolver, perilaku aksesibilitas dan regresi belum dibuktikan. Migrasi dapat menghilangkan aturan config Next dan karena itu tidak boleh diterapkan tanpa analisis parity, test dan approval dependency DEV-07. Audit saat ini bukan pengganti dukungan upstream. Keputusan release pemilik tetap diperlukan.
+
 ## 16. Revision history
 
 | Version | Tanggal | Perubahan |
@@ -226,3 +230,4 @@ Gunakan pnpm test untuk unit, pnpm test:integration pada database test terisolas
 | v0.1.2 | 6 Desember 2026 | Batch 03: commands unit/integration/E2E dan batas bukti CI. |
 | v0.1.3 | 6 Desember 2026 | Remediasi Batch 03: autentikasi password CI dan negative build server-only. |
 | v0.1.4 | 6 Desember 2026 | Selaraskan status workflow CI dengan implementasi; required checks tetap menunggu verifikasi. |
+| v0.1.5 | 6 Desember 2026 | Catat alternatif ESLint 10 dan batas parity yang masih harus diuji. |

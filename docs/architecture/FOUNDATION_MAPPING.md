@@ -1,6 +1,6 @@
 # TASK-007 — Pemetaan bertahap untuk review
 
-Version: v0.1.2 — 6 Desember 2026. Status: Draft untuk review; tidak mengubah keputusan produk atau mengklaim schema fisik final. Sumber atribut, PK, FK, nullability, unique, check, indeks dan sensitivitas setiap tabel tetap [DATA_DICTIONARY](DATA_DICTIONARY.md); referensi tersebut bersifat proposal dan memerlukan review semantik REV-03/07. AC dan prioritas mengikuti PRD dan TASKS, bukan ditetapkan ulang di sini.
+Version: v0.1.3 — 6 Desember 2026. Status: Draft untuk review; tidak mengubah keputusan produk atau mengklaim schema fisik final. Sumber atribut, PK, FK, nullability, unique, check, indeks dan sensitivitas setiap tabel tetap [DATA_DICTIONARY](DATA_DICTIONARY.md); referensi tersebut bersifat proposal dan memerlukan review semantik REV-03/07. AC dan prioritas mengikuti PRD dan TASKS, bukan ditetapkan ulang di sini.
 
 | Tahap | Tabel/model | Task dan batas |
 |---|---|---|
@@ -28,9 +28,9 @@ Version: v0.1.2 — 6 Desember 2026. Status: Draft untuk review; tidak mengubah 
 | OP-050–054 | FR-004/106/176/186; TASK-019/020 | FullAdmin untuk upload/attach; grant hanya staging; hanya final Verified berizin | Finalisasi kondisional, duplicate aman hanya jika identitas objek sama; DB/storage kompensasi dan orphan policy |
 | OP-080–082 | FR-130/131; TASK-026/027 | FullAdmin/fresh auth atau operator lokal terpisah, manifest tervalidasi | Isolated restore, hold distribusi dan owner approval; jangan restore sesi lama |
 
-Status requirement: FR-090–099 dan FR-101–104 berstatus Accepted; FR-175–178 berstatus Proposed Requirement Detail dan tidak boleh dianggap disetujui sebagai detail implementasi. OP-026/FR-100 adalah P2, sedangkan OP-031/032 adalah P1. FEAT-043 dan FEAT-088 berstatus Pending Review untuk prioritas; AI Provider telah Superseded oleh DEC-029. Gunakan AC bernomor sama dalam PRD untuk verifikasi, dan eskalasi detail Proposed sebelum implementasi jika approval diwajibkan.
+Status requirement: FR-090–099 dan FR-101–104 berstatus Accepted; FR-175–178 dan FR-189 berstatus Proposed Requirement Detail dan tidak boleh dianggap disetujui sebagai detail implementasi. OP-026/FR-100 adalah P2, OP-031/032 adalah P1, dan OP-053/FR-107 adalah P1; referensi FR-186 pada OP-052 juga P1. FEAT-043 dan FEAT-088 berstatus Pending Review untuk prioritas; AI Provider telah Superseded oleh DEC-029. Gunakan AC bernomor sama dalam PRD untuk verifikasi, dan eskalasi detail Proposed sebelum implementasi jika approval diwajibkan.
 
-REV-03 validator per domain dan REV-11 bentuk DTO/error tetap perlu review modul sebelum implementasi. REV-07 tahap lain di atas belum merupakan persetujuan schema fisik. REV-26 tetap Pending Verification. BL-01–04 dan BL-09 relevan pada P0; BL-05–07 P1 dan BL-08 P2 tidak menjadi prasyarat foundation. Source of truth tetap PRD, API, DATA_DICTIONARY dan TASKS.
+REV-03 validator per domain dan REV-11 bentuk DTO/error tetap perlu review modul sebelum implementasi. REV-07 tahap lain di atas belum merupakan persetujuan schema fisik. REV-26 tetap Pending Verification. BL-01–04 dan BL-09 relevan pada P0; BL-05–07 P1 dan BL-08 P2 tidak menjadi prasyarat foundation. Source of truth tetap PRD, API, DATA_DICTIONARY dan TASKS. Pemetaan ini dikelompokkan sebagai orientasi; validator, DTO, error dan bukti AC spesifik setiap operasi harus diselesaikan pada task modul sebelum implementasi, bukan dianggap selesai oleh tabel kelompok.
 
 ## Inventaris constraint dari data dictionary
 
@@ -103,3 +103,4 @@ Salinan ini hanya memudahkan review; validator, lifecycle, visibility dan bounda
 | v0.1.0 | 6 Desember 2026 | Inventaris bertahap dan kontrak P0 untuk review. |
 | v0.1.1 | 6 Desember 2026 | Koreksi prioritas website P1 dan bedakan otomatisasi Lighthouse serta versi proyek Pending Review. |
 | v0.1.2 | 6 Desember 2026 | Bedakan requirement Accepted, Proposed, Pending Review dan Superseded serta prioritas OP-026/031/032. |
+| v0.1.3 | 6 Desember 2026 | Tegaskan status FR-189 dan prioritas P1 pada kontrak media; rincian per operasi tetap gate task modul. |

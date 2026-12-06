@@ -23,6 +23,7 @@ jobs:
           --health-retries 5
     env:
       APP_ENV: test
+      CI_DISPOSABLE_DB: "true"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -42,26 +43,44 @@ jobs:
           echo "::add-mask::$PGPASSWORD"
           test_password="$(openssl rand -hex 24)"
           dev_password="$(openssl rand -hex 24)"
+          runtime_password="$(openssl rand -hex 24)"
+          dev_runtime_password="$(openssl rand -hex 24)"
+          echo "::add-mask::$dev_runtime_password"
+          echo "::add-mask::$runtime_password"
           echo "::add-mask::$dev_password"
           echo "::add-mask::$test_password"
-          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -v test_password="$test_password" -v dev_password="$dev_password" <<'SQL'
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -v test_password="$test_password" -v dev_password="$dev_password" -v runtime_password="$runtime_password" -v dev_runtime_password="$dev_runtime_password" <<'SQL'
           CREATE ROLE davidatha_dev_user LOGIN PASSWORD :'dev_password';
           CREATE ROLE davidatha_test_user LOGIN PASSWORD :'test_password';
+          CREATE ROLE davidatha_test_runtime LOGIN PASSWORD :'runtime_password';
+          CREATE ROLE davidatha_dev_runtime LOGIN PASSWORD :'dev_runtime_password';
           CREATE DATABASE davidatha_dev OWNER davidatha_dev_user;
           CREATE DATABASE davidatha_test OWNER davidatha_test_user;
           REVOKE CONNECT ON DATABASE davidatha_dev FROM PUBLIC;
           REVOKE CONNECT ON DATABASE davidatha_test FROM PUBLIC;
+          REVOKE TEMPORARY ON DATABASE davidatha_dev FROM PUBLIC;
+          REVOKE TEMPORARY ON DATABASE davidatha_test FROM PUBLIC;
+          GRANT CONNECT ON DATABASE davidatha_test TO davidatha_test_runtime;
+          GRANT CONNECT ON DATABASE davidatha_dev TO davidatha_dev_runtime;
           SQL
           PGPASSWORD="$dev_password" psql -h 127.0.0.1 -U davidatha_dev_user -d davidatha_dev -c 'SELECT 1' >/dev/null
           PGPASSWORD="$test_password" psql -h 127.0.0.1 -U davidatha_test_user -d davidatha_test -c 'SELECT 1' >/dev/null
           if PGPASSWORD=wrong psql -h 127.0.0.1 -U davidatha_test_user -d davidatha_test -c 'SELECT 1' >/dev/null 2>&1; then exit 1; fi
           if PGPASSWORD="$dev_password" psql -h 127.0.0.1 -U davidatha_dev_user -d davidatha_test -c 'SELECT 1' >/dev/null 2>&1; then exit 1; fi
           if PGPASSWORD="$test_password" psql -h 127.0.0.1 -U davidatha_test_user -d davidatha_dev -c 'SELECT 1' >/dev/null 2>&1; then exit 1; fi
-          printf 'APP_ENV=test\nDATABASE_URL=postgresql://davidatha_test_user:%s@127.0.0.1:5432/davidatha_test\n' "$test_password" > .env.test.local
+          printf 'APP_ENV=development\nDATABASE_URL=postgresql://davidatha_dev_user:%s@127.0.0.1:5432/davidatha_dev\nDATABASE_RUNTIME_URL=postgresql://davidatha_dev_runtime:%s@127.0.0.1:5432/davidatha_dev\n' "$dev_password" "$dev_runtime_password" > .env.local
+          printf 'APP_ENV=test\nDATABASE_URL=postgresql://davidatha_test_user:%s@127.0.0.1:5432/davidatha_test\nDATABASE_RUNTIME_URL=postgresql://davidatha_test_runtime:%s@127.0.0.1:5432/davidatha_test\n' "$test_password" "$runtime_password" > .env.test.local
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      - run: pnpm db:migrate development
       - run: pnpm db:migrate test
+      - name: Grant test runtime privileges
+        env:
+          PGPASSWORD: ci-admin-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          psql -h 127.0.0.1 -U postgres -d davidatha_test -v ON_ERROR_STOP=1 -c "GRANT USAGE ON SCHEMA public TO davidatha_test_runtime; GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.categories, public.tags TO davidatha_test_runtime;"
+          psql -h 127.0.0.1 -U postgres -d davidatha_dev -v ON_ERROR_STOP=1 -c "GRANT USAGE ON SCHEMA public TO davidatha_dev_runtime; GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.categories, public.tags TO davidatha_dev_runtime;"
       - run: pnpm test:integration
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e
