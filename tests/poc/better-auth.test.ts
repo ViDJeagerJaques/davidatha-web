@@ -113,7 +113,23 @@ it("verifies TASK-010 with isolated PostgreSQL roles and real Better Auth handle
     const other = auth(testRuntime, randomSecret());
     const setup = new Browser();
     const registration = { name: "Synthetic admin", email, password };
-    expect((await new Browser().request(provider, "sign-up/email", registration)).ok, "public signup denied").toBe(false);
+    const signupDenial = async (instance: Auth) => {
+      const response = await new Browser().request(instance, "sign-up/email", registration);
+      const { code } = await response.json() as { code?: string };
+      return { status: response.status, code };
+    };
+    expect(await signupDenial(provider), "public signup denied by Better Auth policy").toEqual({
+      status: 400, code: "EMAIL_PASSWORD_SIGN_UP_DISABLED",
+    });
+    // Change only disableSignUp. The isolated control uses the same runtime role and grants.
+    const privileges = await runtime.query<{ canInsertUser: boolean }>(
+      `SELECT has_table_privilege(current_user, 'public."user"', 'INSERT') AS "canInsertUser"`,
+    );
+    expect(privileges.rows[0]?.canInsertUser).toBe(false);
+    const signupEnabled = auth(runtime, secret, { provisioning: true });
+    expect(await signupDenial(signupEnabled), "signup enabled but the runtime cannot insert a user").toEqual({
+      status: 422, code: "FAILED_TO_CREATE_USER",
+    });
     expect((await setup.request(bootstrap, "sign-up/email", registration)).ok, "operator fixture provisioning").toBe(true);
     const initial = await setup.session(bootstrap);
     expect(Boolean(initial && !initial.user.twoFactorEnabled), "unenrolled session excluded from protected access").toBe(true);
