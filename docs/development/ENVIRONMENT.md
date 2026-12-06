@@ -5,7 +5,7 @@
 | Project | Personal Digital Ecosystem |
 | Phase | 05 — Development Preparation |
 | Batch | 01 — Development Foundation |
-| Version | v0.1.4 |
+| Version | v0.1.6 |
 | Status | Draft — Pending Development Review |
 | Owner | Project Owner |
 | References | [TECH_STACK](../architecture/TECH_STACK.md), [INFRASTRUCTURE](../architecture/INFRASTRUCTURE.md), [DATABASE](../architecture/DATABASE.md), [AUTHORIZATION](../security/AUTHORIZATION.md), [PRIVACY](../security/PRIVACY.md) |
@@ -74,6 +74,33 @@ Akses unduhan memeriksa policy konten dan media setiap kali. Signed GET memiliki
 Gunakan satu administrator per environment, tanpa public registration. Provisioning lokal terkendali; TOTP wajib P0. Sesi parsial tidak memenuhi FullAdmin. Exact origin, cookie HttpOnly/Secure pada HTTPS, host-only, SameSite sesuai alur dan diuji. Development HTTP lokal hanya jika konfigurasi yang terisolasi memang membutuhkannya; jangan membawa kelonggaran ini ke Preview/Production.
 
 OD-03 Approved: recovery code single-use sebagai mekanisme utama faktor kedua; controlled local recovery terakhir dengan akses operator sah, revoke sesi, enrollment authenticator baru dan verifikasi faktor kedua. Tidak ada akun admin permanen tambahan atau bypass publik. Physical schema, API plugin, cookie policy, challenge expiry, session expiry, revocation, recovery code consumption dan distributed limiter masih Pending Verification. Fresh reauthentication wajib untuk approval/promotion restore melalui CMS.
+
+### TASK-010 — hasil PoC Better Auth 1.7.29
+
+Pemilik menyetujui `better-auth@1.7.29` sebagai devDependency exact untuk PoC. Package dan adapter berlisensi MIT. Adapter PostgreSQL diekspor melalui `better-auth/adapters/drizzle` dan memakai Drizzle ORM/Kit dan `pg` existing. `pnpm install --frozen-lockfile`, `pnpm peers check` dan `pnpm audit` lulus, dengan nol advisory pada hasil audit registry yang diperiksa. Baseline migration `categories` dan `tags` tetap berlaku. [Rilis Better Auth 1.7.29](https://github.com/better-auth/better-auth/releases/tag/v1.7.29)
+
+| Gap | Sumber dan temuan | Mitigasi, task dan gate |
+|---|---|---|
+| AUTH-01 | REV-04. Adapter Drizzle memakai mapping fixture `user`, `session`, `account`, `verification`, `two_factor` dan `rate_limit`. Drizzle Kit menghasilkan DDL dan owner menerapkannya pada dua DB kosong. | Tinggi. TASK-011 perlu review migration, constraint dan grant aktual serta persetujuan schema. Mapping fixture membuktikan kompatibilitas subset yang diuji. |
+| AUTH-02 | REV-22, FR-090–095. Sesi yang dicabut masih diterima oleh konfigurasi pembanding dengan cookie cache. Konfigurasi tanpa cache menolaknya. Middleware freshness provider membedakan sesi fresh dari sesi lama yang masih aktif. | Tinggi. TASK-011/013 memakai sumber otoritatif PostgreSQL tanpa cookie cache untuk setiap operasi terlindungi, dengan identity, expiry, revocation dan bukti faktor kedua per sesi. TASK-015 dan operasi yang mensyaratkan fresh reauth perlu guard tersendiri. Durasi produk memerlukan keputusan pemilik. |
+| AUTH-03 | OD-03. TOTP enrollment dan challenge lulus. Recovery code terenkripsi, kode invalid/replay ditolak, dan satu dari dua percobaan paralel berhasil. Operator fixture dapat mencabut semua sesi dan login berikutnya kembali ke challenge parsial. | Tinggi. TASK-012 perlu alur operator terkendali dan audit, pemutusan sesi, enrollment ulang dan verifikasi faktor sebelum FullAdmin. PoC membuktikan bagian provider dan revocation operator. Prosedur pemulihan ujung ke ujung masih Not Run dan memerlukan review. |
+| AUTH-04 | SEC-01/02. Runtime menolak signup, fixture internal membuat satu admin sintetis. Akses harness ditolak saat anonymous atau challenge parsial dan diterima setelah faktor sah. | Tinggi. TASK-011/013 harus mengikat bukti faktor kedua ke sesi dan memastikan alur enrolment, trusted device, serta jalur penerbitan sesi tidak melewati guard. Harness hanya memeriksa identitas admin, sesi provider dan flag enrollment. Privilege provisioning terpisah dan perlu review. |
+| AUTH-05 | REV-24. Dua instance adapter berbagi counter PostgreSQL untuk login HTTP, verifikasi TOTP dan recovery code, menghasilkan 429. Pencabutan grant tabel limiter dalam fixture memblokir login. Panggilan internal `auth.api` berada di luar limiter bawaan. | Tinggi. TASK-014 perlu verifikasi paralel dan lintas instance deployment, sumber IP tepercaya, seluruh jalur sensitif, failure handling dan batas kebijakan yang disetujui. Penyimpanan memory hanya untuk satu proses. |
+
+**Mapping fisik fixture.** Keenam tabel memakai PK teks. `user.email` dan `session.token` unik. Session, account dan two-factor memiliki FK ke user dengan cascade. Fixture menambahkan unique `(provider_id, account_id)` dan index FK/identifier. Session dan verification mempunyai timestamp expiry wajib. `account.password` menyimpan hash untuk credential account dan nullable untuk model provider umum. Kolom token eksternal tetap nullable dan provider sosial tidak digunakan. Field rahasia TOTP dan recovery code terenkripsi pada skenario yang diuji. Tabel limiter opsional menyimpan key unik, count dan timestamp counter. Lihat [fixture Drizzle](../../tests/poc/auth-schema.ts) dan [dokumentasi adapter](https://better-auth.com/docs/adapters/drizzle).
+
+**Reproduksi.** Tetapkan `TASK010_PG_BIN` ke direktori binary PostgreSQL yang memiliki `initdb` dan `pg_ctl`, lalu jalankan `pnpm exec vitest run tests/poc/better-auth.test.ts`. Harness memulai cluster sementara di loopback dengan SCRAM, credential sintetis dan port sementara, membuat dua DB terisolasi dan menghentikan cluster setelah pengujian. DB pemilik, environment aplikasi dan schema production bukan input harness. Durasi expiry/freshness dan threshold limiter di sini hanya fixture. Lihat [skenario pengujian](../../tests/poc/better-auth.test.ts).
+
+| Skenario | Hasil aktual pada PostgreSQL disposable |
+|---|---|
+| Sesi valid, expired, revoke, logout | Sesi valid diterima. Expiry, revoke dan sign-out membuat cookie lama ditolak. |
+| Cache stale dan freshness | Pembanding cache menerima sesi yang sudah dicabut. Konfigurasi otoritatif menolak. Endpoint provider `list-sessions` menolak sesi yang melewati fresh age dengan 403. |
+| Anonymous, parsial, TOTP valid/invalid | Anonymous dan challenge parsial ditolak. TOTP invalid ditolak. TOTP sah menghasilkan sesi yang diterima harness untuk admin sintetis. |
+| Kode pemulihan valid, invalid, reuse dan konkurensi | Kode valid diterima sekali. Kode salah dan replay ditolak. Dua koneksi menerima tepat satu keberhasilan saat memakai kode yang sama. |
+| Isolasi dan privilege | Cookie lintas environment ditolak. Koneksi DB silang, DDL, TEMP dan penghapusan user oleh runtime ditolak. |
+| Penyimpanan limiter dan kegagalan | Counter SQL dibagi dua koneksi. Rate limit HTTP menghasilkan 429. Hilangnya akses ke storage memblokir login dan tidak menerbitkan sesi. |
+
+**Grant fixture dan handoff.** Owner membuat schema dan menjalankan provisioning sintetis. Runtime mendapat `USAGE` schema, baca `user`/`account`, pembaruan timestamp user, DML `session`/`verification`/`rate_limit`, dan baca/perbarui `two_factor`. Review grant per jalur sebelum migrasi nyata. Pertahankan origin dan secret unik per environment, cookie cache nonaktif, serta satu admin lewat jalur provisioning lokal. Belum ada approval untuk publish auth handler, migration auth, perubahan durasi sesi, atau pembukaan Preview/Production. Status TASK-010 **Ready for Review** untuk scope PoC. TASK-011 menunggu review pemilik atas hasil dan gate di atas.
 
 ## 8. Vercel dan domain
 
@@ -193,3 +220,5 @@ Jalankan pnpm db:generate untuk menghasilkan SQL dan review; pnpm db:migrate tes
 | v0.1.2 | 6 Desember 2026 | Batch 03: guard dan workflow PostgreSQL lokal; isolasi cloud tetap belum diverifikasi. |
 | v0.1.3 | 6 Desember 2026 | Remediasi Batch 03: preflight server dan validasi riwayat migration. |
 | v0.1.4 | 6 Desember 2026 | Pisahkan hak runtime DML dan owner migration. |
+| v0.1.5 | 7 Desember 2026 | Catat checkpoint pemeriksaan sumber Better Auth dan gate PoC TASK-010. |
+| v0.1.6 | 7 Desember 2026 | Catat hasil PoC PostgreSQL dan batas konfigurasi Better Auth TASK-010. |
