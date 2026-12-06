@@ -5,7 +5,7 @@
 | Project | Personal Digital Ecosystem |
 | Phase | 05 — Development Preparation |
 | Batch | 02 — Quality & Agent Governance |
-| Version | v0.1.1 |
+| Version | v0.1.2 |
 | Status | Draft — Pending Development Review |
 | Owner | Project Owner |
 
@@ -213,9 +213,14 @@ Review assertion terhadap acceptance criteria, pastikan test dapat gagal ketika 
 
 REV-03 domain validation; REV-04 Better Auth schema; REV-07 staged table mapping; REV-09 provider budget; REV-11 API contracts; REV-12 idempotency; REV-13 external identity; REV-14 credential lifecycle; REV-16 compiler CSP; REV-17 resource limits; REV-22 session lifecycle; REV-24 rate limiter; REV-26 belum terkonfirmasi; REV-27 media gate; REV-28 compiler message protocol. Koreksi redaksional recovery API, retention INTEGRATIONS, recovery codes AUTHORIZATION tetap backlog; OD-03/04 telah disetujui. RPO/RTO/jadwal backup, kompatibilitas toolchain, quota dan mekanisme aktual Pending Verification. Tidak ada test, migration, deployment, coverage atau benchmark yang dijalankan.
 
+## Implementasi pengujian Batch 03 — untuk review
+
+Gunakan pnpm test untuk unit, pnpm test:integration pada database test terisolasi dengan fixture sintetis, dan pnpm test:e2e untuk Chromium lokal. Workflow foundation memakai PostgreSQL disposable, credential sintetis yang dibuat saat job, contents: read, tanpa secret atau deployment production. Simulasi kegagalan lokal bukan bukti hasil GitHub Actions aktual. ESLint 9 tidak lagi didukung; penyelesaian kompatibel memerlukan review dan approval sebelum release.
+
 ## 16. Revision history
 
 | Version | Tanggal | Perubahan |
 |---|---|---|
 | v0.1.0 | 6 Desember 2026 | Strategi quality, register test baseline, gate dan DoD sesuai DEV-01–11 dan DEV-REV-02. |
 | v0.1.1 | 6 Desember 2026 | QA-020–031 dan gate aksesibilitas, UI, performa dan retensi. |
+| v0.1.2 | 6 Desember 2026 | Batch 03: commands unit/integration/E2E dan batas bukti CI. |
