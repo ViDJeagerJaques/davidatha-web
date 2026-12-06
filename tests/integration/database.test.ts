@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Client } from "pg";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+vi.mock("server-only", () => ({}));
 import { connectDatabase } from "../../src/db/connection";
 import { validateDatabaseUrl } from "../../src/lib/server/environment";
 

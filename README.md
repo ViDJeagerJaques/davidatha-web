@@ -5,7 +5,7 @@
 | Project | Personal Digital Ecosystem |
 | Phase | 05 — Development Preparation |
 | Batch | 01 — Development Foundation |
-| Version | v0.1.7 |
+| Version | v0.1.8 |
 | Status | Design Baseline Approved · Bootstrap dalam review |
 | Owner | Project Owner |
 | References | [CONTEXT.md](CONTEXT.md), [PRD](docs/product/PRD.md), [ROADMAP](docs/product/ROADMAP.md), [TECH_STACK](docs/architecture/TECH_STACK.md), [ARCHITECTURE](docs/architecture/ARCHITECTURE.md) |
@@ -223,3 +223,4 @@ Backlog [TASKS](docs/product/TASKS.md) membawa REV-03/04/07/09/11/12/13/14/16/17
 | v0.1.5 | 6 Desember 2026 | TASK-004: generasi route types sebelum typecheck dan perlindungan file lokal. |
 | v0.1.6 | 6 Desember 2026 | Batch 03: konfigurasi lokal awal dan pembatasan environment; verifikasi masih berlangsung. |
 | v0.1.7 | 6 Desember 2026 | Batch 03: perintah environment, migration dan pengujian lokal; CI menunggu verifikasi remote. |
+| v0.1.8 | 6 Desember 2026 | Remediasi Batch 03: preflight startup, server-only dan CI PostgreSQL berpassword. |

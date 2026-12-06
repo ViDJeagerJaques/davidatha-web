@@ -18,3 +18,13 @@ export function validateDatabaseUrl(value: string | undefined, environment: Loca
   }
   return value;
 }
+
+export type DatabaseIdentity = { db: string; role: string; owner: string; rolsuper: boolean; rolcreatedb: boolean; rolcreaterole: boolean; rolbypassrls: boolean; rolreplication: boolean; cross_connect: boolean; memberships: number };
+
+export function validateDatabaseIdentity(row: DatabaseIdentity | undefined, environment: LocalEnvironment): void {
+  const database = environment === "test" ? "davidatha_test" : "davidatha_dev";
+  const role = environment === "test" ? "davidatha_test_user" : "davidatha_dev_user";
+  if (!row || row.db !== database || row.role !== role || row.owner !== role || row.rolsuper || row.rolcreatedb || row.rolcreaterole || row.rolbypassrls || row.rolreplication || row.cross_connect || row.memberships !== 0) throw new Error("Database identity or privileges invalid");
+}
+
+export const databaseIdentityQuery = `select current_database() as db, current_user as role, pg_get_userbyid(d.datdba) as owner, r.rolsuper, r.rolcreatedb, r.rolcreaterole, r.rolbypassrls, r.rolreplication, has_database_privilege(current_user, $1, 'CONNECT') as cross_connect, (select count(*)::int from pg_auth_members m where m.member=r.oid) as memberships from pg_database d join pg_roles r on r.rolname=current_user where d.datname=current_database()`;

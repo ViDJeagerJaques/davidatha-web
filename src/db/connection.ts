@@ -1,6 +1,7 @@
+import "server-only";
 import { Client } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { validateDatabaseUrl, validateEnvironment } from "../lib/server/environment";
+import { databaseIdentityQuery, validateDatabaseIdentity, validateDatabaseUrl, validateEnvironment } from "../lib/server/environment";
 
 /** Internal server-only connection; the caller must close it after use. */
 export async function connectDatabase() {
@@ -10,10 +11,9 @@ export async function connectDatabase() {
   const client = new Client({ connectionString, connectionTimeoutMillis: 5000 });
   try {
     await client.connect();
-    const expected = environment === "test" ? ["davidatha_test", "davidatha_test_user"] : ["davidatha_dev", "davidatha_dev_user"];
-    const result = await client.query("select current_database() as db, current_user as role, pg_get_userbyid(datdba) as owner from pg_database where datname=current_database()");
-    const row = result.rows[0];
-    if (row?.db !== expected[0] || row?.role !== expected[1] || row?.owner !== expected[1]) throw new Error("Database identity mismatch");
+    const otherDb = environment === "test" ? "davidatha_dev" : "davidatha_test";
+    const result = await client.query(databaseIdentityQuery, [otherDb]);
+    validateDatabaseIdentity(result.rows[0], environment);
     return { db: drizzle(client), close: () => client.end() };
   } catch {
     await client.end().catch(() => {});

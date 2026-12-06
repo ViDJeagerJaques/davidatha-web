@@ -1,6 +1,6 @@
 # TASK-007 — Pemetaan bertahap untuk review
 
-Status: Draft untuk review; tidak mengubah keputusan produk atau mengklaim schema fisik final. Sumber atribut, PK, FK, nullability, unique, check, indeks dan sensitivitas setiap tabel tetap [DATA_DICTIONARY](DATA_DICTIONARY.md); referensi tersebut bersifat proposal dan memerlukan review semantik REV-03/07. AC dan prioritas mengikuti PRD dan TASKS, bukan ditetapkan ulang di sini.
+Version: v0.1.1 — 6 Desember 2026. Status: Draft untuk review; tidak mengubah keputusan produk atau mengklaim schema fisik final. Sumber atribut, PK, FK, nullability, unique, check, indeks dan sensitivitas setiap tabel tetap [DATA_DICTIONARY](DATA_DICTIONARY.md); referensi tersebut bersifat proposal dan memerlukan review semantik REV-03/07. AC dan prioritas mengikuti PRD dan TASKS, bukan ditetapkan ulang di sini.
 
 | Tahap | Tabel/model | Task dan batas |
 |---|---|---|
@@ -13,7 +13,8 @@ Status: Draft untuk review; tidak mengubah keputusan produk atau mengklaim schem
 | P1 Personal/Community | personal_thoughts/MOD-021; learning_items/MOD-022; library_items/MOD-023; media_items/MOD-024; favorite_collections/MOD-025; favorite_collection_entries/MOD-026; gallery_albums/MOD-027; gallery_photos/MOD-028; roadmap_items/MOD-029; guestbook_entries/MOD-040; feedback/MOD-041; content_revisions/MOD-047 | TASK-030/034–039; hak distribusi, moderasi dan privacy perlu validasi per domain. |
 | P1 Integrasi | integration_configurations/MOD-050; integration_logs/MOD-051 | TASK-040–044; OD-02, stable identity dan credential server-only. |
 | P2 | compiler_configurations/MOD-038; code_examples/MOD-039; faq_items/MOD-056; analytics_aggregates/MOD-054; service_status/MOD-055 | TASK-046–055; compiler terisolasi, FAQ hanya Published+Public. Tidak menjadi gate P0. |
-| Perlu konfirmasi prioritas | project_versions/MOD-009; website_information/MOD-030; website_releases/MOD-031; changelog_entries/MOD-032; benchmark_results/MOD-033; technical_overviews/MOD-034; inspirations/MOD-035 | TASK-058 atau TASK-030/046 menurut fitur aktual; pemetaan granular belum disetujui. Tidak dipasang dalam TASK-008. |
+| P1 Website | website_information/MOD-030; website_releases/MOD-031; changelog_entries/MOD-032; benchmark_results/MOD-033; technical_overviews/MOD-034; inspirations/MOD-035 | TASK-030/038; FEAT-028–032 P1 Accepted. Otomasi Lighthouse FEAT-088 tetap Pending Review dan bukan syarat data benchmark manual. |
+| Pending Review | project_versions/MOD-009 | FEAT-043 dan TASK-058 menunggu keputusan prioritas. |
 
 ## Kontrak P0 untuk review
 
@@ -50,7 +51,7 @@ Salinan ini hanya memudahkan review; validator, lifecycle, visibility dan bounda
 | curriculum_vitae (MOD-006) | P0 Profile/Portfolio | id | id: PK; FK content_items.id; file_id: FK media_assets.id | body, profile_summary, education, experience, skills, software, achievements, file_id | id: Yes Indexes: IX-013. | — | Internal, Internal until permitted |
 | contact_methods (MOD-007) | P0 Profile/Portfolio | id | id: PK; FK content_items.id | channel, value, consent | id: Yes Indexes: PK/unique only. | — | Internal, Internal until permitted |
 | projects (MOD-008) | P0 Profile/Portfolio | id | id: PK; FK content_items.id | summary, contribution, team, ai_assistance, background, objective, method, started_on, completed_on, domain_status, documentation, demo_url, download_url, featured | id: Yes Indexes: PK/unique only. | — | Internal, Internal until permitted |
-| project_versions (MOD-009) | Perlu konfirmasi prioritas | id | id: PK; FK content_items.id; project_id: FK projects.id | version_label, released_on, changes, release_status, download_url | id: Yes Indexes: IX-014. | — | Internal, Internal until permitted |
+| project_versions (MOD-009) | Pending Review | id | id: PK; FK content_items.id; project_id: FK projects.id | version_label, released_on, changes, release_status, download_url | id: Yes Indexes: IX-014. | — | Internal, Internal until permitted |
 | repository_references (MOD-010) | P0 Profile/Portfolio | id | id: PK; FK content_items.id; project_id: FK projects.id | url, source, external_id, synced_at | id: Yes Composite unique: (project_id, url). Indexes: IX-015. | — | Internal, Internal until permitted |
 | technologies (MOD-011) | P0 Profile/Portfolio | id | id: PK; FK content_items.id | name, role | id: Yes Indexes: PK/unique only. | — | Internal, Internal until permitted |
 | colleges (MOD-012) | P1 Academic | id | id: PK; FK content_items.id | institution, program, faculty | id: Yes Indexes: PK/unique only. | — | Internal, Internal until permitted |
@@ -71,12 +72,12 @@ Salinan ini hanya memudahkan review; validator, lifecycle, visibility dan bounda
 | gallery_albums (MOD-027) | P1 Personal/Community | id | id: PK; FK content_items.id | description | id: Yes Indexes: PK/unique only. | — | Internal, Internal until permitted |
 | gallery_photos (MOD-028) | P1 Personal/Community | id | id: PK; FK content_items.id; album_id: FK gallery_albums.id; media_id: FK media_assets.id | distribution_allowed, caption | id: Yes Indexes: IX-032, IX-033. | — | Internal, Internal until permitted |
 | roadmap_items (MOD-029) | P1 Personal/Community | id | id: PK; FK content_items.id; project_id: FK projects.id | target, domain_status, period, description, priority, target_date, progress, project_id | id: Yes Indexes: IX-034. | — | Internal, Internal until permitted |
-| website_information (MOD-030) | Perlu konfirmasi prioritas | id | id: PK; FK content_items.id | body | id: Yes Indexes: PK/unique only. | — | Internal, Internal until permitted |
-| website_releases (MOD-031) | Perlu konfirmasi prioritas | id | id: PK; FK content_items.id | version_label, released_on, release_status | id: Yes Indexes: PK/unique only. | — | Internal, Internal until permitted |
-| changelog_entries (MOD-032) | Perlu konfirmasi prioritas | id | id: PK; FK content_items.id; release_id: FK website_releases.id | changes, change_type | id: Yes Indexes: IX-035. | — | Internal, Internal until permitted |
-| benchmark_results (MOD-033) | Perlu konfirmasi prioritas | id | id: PK; FK content_items.id; evidence_id: FK media_assets.id | metric, value, method, measured_at, page_url, device, performance, accessibility, best_practices, seo, tool_version, evidence_id | id: Yes Indexes: IX-036. | — | Internal, Internal until permitted |
-| technical_overviews (MOD-034) | Perlu konfirmasi prioritas | id | id: PK; FK content_items.id | technology_summary, architecture_summary | id: Yes Indexes: PK/unique only. | — | Internal, Internal until permitted |
-| inspirations (MOD-035) | Perlu konfirmasi prioritas | id | id: PK; FK content_items.id | url, reason, attribution | id: Yes Indexes: PK/unique only. | — | Internal, Internal until permitted |
+| website_information (MOD-030) | P1 Website | id | id: PK; FK content_items.id | body | id: Yes Indexes: PK/unique only. | — | Internal, Internal until permitted |
+| website_releases (MOD-031) | P1 Website | id | id: PK; FK content_items.id | version_label, released_on, release_status | id: Yes Indexes: PK/unique only. | — | Internal, Internal until permitted |
+| changelog_entries (MOD-032) | P1 Website | id | id: PK; FK content_items.id; release_id: FK website_releases.id | changes, change_type | id: Yes Indexes: IX-035. | — | Internal, Internal until permitted |
+| benchmark_results (MOD-033) | P1 Website | id | id: PK; FK content_items.id; evidence_id: FK media_assets.id | metric, value, method, measured_at, page_url, device, performance, accessibility, best_practices, seo, tool_version, evidence_id | id: Yes Indexes: IX-036. | — | Internal, Internal until permitted |
+| technical_overviews (MOD-034) | P1 Website | id | id: PK; FK content_items.id | technology_summary, architecture_summary | id: Yes Indexes: PK/unique only. | — | Internal, Internal until permitted |
+| inspirations (MOD-035) | P1 Website | id | id: PK; FK content_items.id | url, reason, attribution | id: Yes Indexes: PK/unique only. | — | Internal, Internal until permitted |
 | compiler_configurations (MOD-038) | P2 | id | id: PK; FK content_items.id | language_name, resource_limits | id: Yes Indexes: PK/unique only. | — | Internal, Internal until permitted |
 | code_examples (MOD-039) | P2 | id | id: PK; FK content_items.id | language_name, source_code | id: Yes Indexes: PK/unique only. | — | Internal, Internal until permitted |
 | guestbook_entries (MOD-040) | P1 Personal/Community | id | id: PK; FK content_items.id | message, display_name, contact | id: Yes Indexes: IX-043. | moderation_status: Allowlist | Internal, Internal until permitted, Restricted |
@@ -92,3 +93,10 @@ Salinan ini hanya memudahkan review; validator, lifecycle, visibility dan bounda
 | backup_records (MOD-053) | P0 Security/Operations | id | — | manifest_ref, manifest_sha256, restore_outcome | id: Yes Indexes: PK/unique only. | — | Internal, Restricted |
 | analytics_aggregates (MOD-054) | P2 | id | — | — | id: Yes Indexes: PK/unique only. | — | Internal, Internal until permitted |
 | service_status (MOD-055) | P2 | id | — | — | id: Yes Indexes: PK/unique only. | — | Internal, Internal until permitted |
+
+## Riwayat revisi
+
+| Versi | Tanggal | Perubahan |
+|---|---|---|
+| v0.1.0 | 6 Desember 2026 | Inventaris bertahap dan kontrak P0 untuk review. |
+| v0.1.1 | 6 Desember 2026 | Koreksi prioritas website P1 dan bedakan otomatisasi Lighthouse serta versi proyek Pending Review. |

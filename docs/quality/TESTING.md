@@ -5,7 +5,7 @@
 | Project | Personal Digital Ecosystem |
 | Phase | 05 — Development Preparation |
 | Batch | 02 — Quality & Agent Governance |
-| Version | v0.1.2 |
+| Version | v0.1.3 |
 | Status | Draft — Pending Development Review |
 | Owner | Project Owner |
 
@@ -215,7 +215,7 @@ REV-03 domain validation; REV-04 Better Auth schema; REV-07 staged table mapping
 
 ## Implementasi pengujian Batch 03 — untuk review
 
-Gunakan pnpm test untuk unit, pnpm test:integration pada database test terisolasi dengan fixture sintetis, dan pnpm test:e2e untuk Chromium lokal. Workflow foundation memakai PostgreSQL disposable, credential sintetis yang dibuat saat job, contents: read, tanpa secret atau deployment production. Simulasi kegagalan lokal bukan bukti hasil GitHub Actions aktual. ESLint 9 tidak lagi didukung; penyelesaian kompatibel memerlukan review dan approval sebelum release.
+Gunakan pnpm test untuk unit, pnpm test:integration pada database test terisolasi dengan fixture sintetis, dan pnpm test:e2e untuk Chromium lokal. Workflow foundation memakai PostgreSQL disposable dengan autentikasi password dan credential sintetis job, contents: read, tanpa secret atau deployment production. Simulasi kegagalan lokal bukan bukti hasil GitHub Actions aktual. ESLint 9 tidak lagi didukung; penyelesaian kompatibel memerlukan review dan approval sebelum release.
 
 ## 16. Revision history
 
@@ -224,3 +224,4 @@ Gunakan pnpm test untuk unit, pnpm test:integration pada database test terisolas
 | v0.1.0 | 6 Desember 2026 | Strategi quality, register test baseline, gate dan DoD sesuai DEV-01–11 dan DEV-REV-02. |
 | v0.1.1 | 6 Desember 2026 | QA-020–031 dan gate aksesibilitas, UI, performa dan retensi. |
 | v0.1.2 | 6 Desember 2026 | Batch 03: commands unit/integration/E2E dan batas bukti CI. |
+| v0.1.3 | 6 Desember 2026 | Remediasi Batch 03: autentikasi password CI dan negative build server-only. |

@@ -7,11 +7,11 @@
     "node": "24.x"
   },
   "scripts": {
-    "dev": "next dev",
+    "dev": "node scripts/server.mjs dev",
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
     "build": "next build",
-    "start": "next start",
+    "start": "node scripts/server.mjs start",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node scripts/migrate.mjs",
     "test": "vitest run tests/unit",
@@ -23,7 +23,8 @@
     "next": "16.5.0",
     "pg": "8.23.1",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "server-only": "0.0.1"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",

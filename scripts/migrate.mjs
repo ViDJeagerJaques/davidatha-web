@@ -1,7 +1,9 @@
 import { Client } from "pg";
+import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { validateDatabaseUrl, validateEnvironment } from "../src/lib/server/environment.ts";
+import { databaseIdentityQuery, validateDatabaseIdentity, validateDatabaseUrl, validateEnvironment } from "../src/lib/server/environment.ts";
 
 const target = process.argv[2];
 let client;
@@ -15,14 +17,24 @@ try {
   const connectionString = validateDatabaseUrl(process.env.DATABASE_URL, environment);
   client = new Client({ connectionString, connectionTimeoutMillis: 5000 });
   await client.connect();
-  const expectedDb = target === "test" ? "davidatha_test" : "davidatha_dev";
-  const expectedRole = target === "test" ? "davidatha_test_user" : "davidatha_dev_user";
   const otherDb = target === "test" ? "davidatha_dev" : "davidatha_test";
-  const identity = await client.query("select current_database() as db, current_user as role, pg_get_userbyid(d.datdba) as owner, r.rolsuper, r.rolcreatedb, r.rolcreaterole, r.rolbypassrls, has_database_privilege(current_user, $1, 'CONNECT') as cross_connect from pg_database d join pg_roles r on r.rolname=current_user where d.datname=current_database()", [otherDb]);
-  const row = identity.rows[0];
-  if (row?.db !== expectedDb || row?.role !== expectedRole || row?.owner !== expectedRole || row?.rolsuper || row?.rolcreatedb || row?.rolcreaterole || row?.rolbypassrls || row?.cross_connect) throw new Error("Identity mismatch");
-  const existing = await client.query("select tablename from pg_tables where schemaname = 'public'");
-  if (existing.rows.some((r) => !["categories", "tags"].includes(r.tablename))) throw new Error("Unexpected existing tables");
+  const identity = await client.query(databaseIdentityQuery, [otherDb]);
+  validateDatabaseIdentity(identity.rows[0], environment);
+  const journal = JSON.parse(readFileSync("./drizzle/meta/_journal.json", "utf8"));
+  const entries = journal.entries;
+  if (!Array.isArray(entries) || entries.some((entry, index) => entry.idx !== index || !/^[a-z0-9_]+$/.test(entry.tag) || (index > 0 && entry.when <= entries[index - 1].when))) throw new Error("Invalid migration journal");
+  const ledgerExists = await client.query("select to_regclass('drizzle.__drizzle_migrations') is not null as present");
+  const applied = ledgerExists.rows[0].present ? (await client.query("select hash, created_at from drizzle.__drizzle_migrations order by created_at asc, id asc")).rows : [];
+  if (applied.length > entries.length) throw new Error("Unknown migration history");
+  for (let index = 0; index < applied.length; index++) {
+    const entry = entries[index];
+    const hash = createHash("sha256").update(readFileSync(`./drizzle/${entry.tag}.sql`)).digest("hex");
+    if (hash !== applied[index].hash || Number(applied[index].created_at) !== entry.when) throw new Error("Migration history mismatch");
+  }
+  const snapshot = applied.length ? JSON.parse(readFileSync(`./drizzle/meta/${String(applied.length - 1).padStart(4, "0")}_snapshot.json`, "utf8")) : { tables: {} };
+  const expectedTables = Object.keys(snapshot.tables).filter((table) => table.startsWith("public.")).map((table) => table.slice(7)).sort();
+  const existing = (await client.query("select tablename from pg_tables where schemaname = 'public' order by tablename")).rows.map((row) => row.tablename);
+  if (JSON.stringify(existing) !== JSON.stringify(expectedTables)) throw new Error("Unexpected existing tables");
   await migrate(drizzle(client), { migrationsFolder: "./drizzle" });
   console.log("Migration completed on verified local target:", target);
 } catch (error) {

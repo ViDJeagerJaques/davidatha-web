@@ -13,7 +13,7 @@ jobs:
       postgres:
         image: postgres:19@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
         env:
-          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_PASSWORD: ci-admin-${{ github.run_id }}-${{ github.run_attempt }}
         ports:
           - 5432:5432
         options: >-
@@ -38,16 +38,23 @@ jobs:
       - name: Provision isolated synthetic test databases
         shell: bash
         run: |
+          export PGPASSWORD="ci-admin-${{ github.run_id }}-${{ github.run_attempt }}"
+          echo "::add-mask::$PGPASSWORD"
           test_password="$(openssl rand -hex 24)"
+          dev_password="$(openssl rand -hex 24)"
+          echo "::add-mask::$dev_password"
           echo "::add-mask::$test_password"
-          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -v test_password="$test_password" <<'SQL'
-          CREATE ROLE davidatha_dev_user LOGIN;
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -v test_password="$test_password" -v dev_password="$dev_password" <<'SQL'
+          CREATE ROLE davidatha_dev_user LOGIN PASSWORD :'dev_password';
           CREATE ROLE davidatha_test_user LOGIN PASSWORD :'test_password';
           CREATE DATABASE davidatha_dev OWNER davidatha_dev_user;
           CREATE DATABASE davidatha_test OWNER davidatha_test_user;
           REVOKE CONNECT ON DATABASE davidatha_dev FROM PUBLIC;
           REVOKE CONNECT ON DATABASE davidatha_test FROM PUBLIC;
           SQL
+          if PGPASSWORD=wrong psql -h 127.0.0.1 -U davidatha_test_user -d davidatha_test -c 'SELECT 1' >/dev/null 2>&1; then exit 1; fi
+          if PGPASSWORD="$dev_password" psql -h 127.0.0.1 -U davidatha_dev_user -d davidatha_test -c 'SELECT 1' >/dev/null 2>&1; then exit 1; fi
+          if PGPASSWORD="$test_password" psql -h 127.0.0.1 -U davidatha_test_user -d davidatha_dev -c 'SELECT 1' >/dev/null 2>&1; then exit 1; fi
           printf 'APP_ENV=test\nDATABASE_URL=postgresql://davidatha_test_user:%s@127.0.0.1:5432/davidatha_test\n' "$test_password" > .env.test.local
       - run: pnpm lint
       - run: pnpm typecheck
