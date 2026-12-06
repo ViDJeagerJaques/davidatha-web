@@ -1,0 +1,15 @@
+node_modules/
+.next/
+out/
+.env*
+!.env.example
+*.log
+*.dump
+*.sql.gz
+*.backup
+*.bak
+backups/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
