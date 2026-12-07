@@ -4,22 +4,18 @@ import { SettingsPanel } from "./settings-panel";
 
 export default function AdminSettingsPage() {
   return (
-    <main className={`${styles.shell} min-h-dvh px-5 py-12`}>
+    <main className={`${styles.shell} min-h-dvh`}>
       <section
-        className={`${styles.panel} mx-auto w-full max-w-2xl border border-current/20 p-6 sm:p-10`}
+        className={`${styles.panel} mx-auto w-full max-w-2xl border`}
         aria-labelledby="settings-title"
       >
-        <div className="flex items-center justify-between gap-4">
-          <Link href="/" className="text-sm font-medium underline underline-offset-4">
-            davidatha.my.id
-          </Link>
-          <Link href="/admin/login" className="text-sm font-medium underline underline-offset-4">
-            Autentikasi
-          </Link>
-        </div>
-        <h1 id="settings-title" className={`${styles.title} mt-6 text-4xl`}>
-          Pengaturan akun &amp; keamanan
-        </h1>
+        <header className={styles.panelHeader}>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <Link href="/" className="type-label text-link underline underline-offset-4">davidatha.my.id</Link>
+            <Link href="/admin/login" className="type-label text-link underline underline-offset-4">Autentikasi</Link>
+          </div>
+          <h1 id="settings-title" className="type-functional">Pengaturan akun &amp; keamanan</h1>
+        </header>
         <SettingsPanel />
       </section>
     </main>

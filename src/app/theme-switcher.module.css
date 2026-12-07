@@ -1,0 +1,48 @@
+.controls,
+.choices {
+  display: grid;
+  align-items: stretch;
+  gap: var(--pde-space-2);
+}
+
+.choices { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pde-space-2);
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--pde-space-1);
+  block-size: 100%;
+  padding-inline: var(--pde-space-1);
+  text-align: center;
+}
+
+.icon {
+  flex: none;
+  inline-size: var(--pde-control-icon-size);
+  block-size: var(--pde-control-icon-size);
+}
+
+.choice > span { overflow-wrap: anywhere; }
+
+input:checked + .choice > span {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.25em;
+}
+
+@media (min-width: 40rem) {
+  .controls { inline-size: fit-content; }
+
+  .choice {
+    gap: var(--pde-space-2);
+    padding-inline: var(--pde-space-3);
+  }
+}

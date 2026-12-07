@@ -4,8 +4,9 @@ import qrcode from "qrcode-generator";
 import { useState, useEffect, type FormEvent } from "react";
 import styles from "./login.module.css";
 
-const field = `${styles.field} w-full rounded border bg-transparent px-3 py-2`;
-const button = `${styles.button} rounded px-4 py-2 font-medium disabled:opacity-60`;
+const field = `${styles.field} pde-control w-full border bg-transparent`;
+const button = `${styles.button} pde-control type-button`;
+const textAction = "pde-control type-button justify-self-start px-0 text-start underline underline-offset-4";
 type State = "anonymous" | "enroll" | "confirm" | "challenge" | "partial" | "full";
 type AuthResult = { state: State; totpURI?: string; backupCodes?: string[] };
 
@@ -68,12 +69,12 @@ export function SignIn() {
   const factorInput = state === "confirm" || state === "challenge";
   const passwordInput = state === "anonymous" || state === "enroll";
   return (
-    <form onSubmit={submit} className="mt-7 grid gap-4">
+    <form onSubmit={submit} className="grid gap-4">
       {state === "anonymous" && <label className="grid gap-1">Email<input name="email" type="email" autoComplete="username" required className={field} /></label>}
       {state === "enroll" && <p>Siapkan aplikasi autentikator. Masukkan kembali kata sandi untuk memulai.</p>}
       {passwordInput && <>
         <label className="grid gap-1">Kata sandi<input name="password" type={show ? "text" : "password"} autoComplete="current-password" required className={field} /></label>
-        <button type="button" aria-pressed={show} onClick={() => setShow(!show)} className="justify-self-start underline underline-offset-4">{show ? "Sembunyikan" : "Tampilkan"} kata sandi</button>
+        <button type="button" aria-pressed={show} onClick={() => setShow(!show)} className={textAction}>{show ? "Sembunyikan" : "Tampilkan"} kata sandi</button>
       </>}
       {state === "confirm" && uri && <>
         <p>Pindai kode QR atau masukkan kunci ini secara manual pada aplikasi autentikator.</p>
@@ -83,16 +84,16 @@ export function SignIn() {
       {factorInput && <label className="grid gap-1">{recovery ? "Kode pemulihan" : "Kode autentikator"}
         <input name="code" autoComplete="one-time-code" inputMode={recovery ? "text" : "numeric"} required className={field} />
       </label>}
-      {state === "challenge" && <button type="button" onClick={() => setRecovery(!recovery)} className="justify-self-start underline underline-offset-4">{recovery ? "Gunakan autentikator" : "Gunakan kode pemulihan"}</button>}
+      {state === "challenge" && <button type="button" onClick={() => setRecovery(!recovery)} className={textAction}>{recovery ? "Gunakan autentikator" : "Gunakan kode pemulihan"}</button>}
       {state === "full" && <p>Autentikasi administrator berhasil.</p>}
       {state === "partial" && <p>Selesaikan autentikasi ulang sebelum meneruskan.</p>}
       {state === "full" && codes.length > 0 && <section aria-label="Kode pemulihan" className="grid gap-2">
         <p>Simpan kode pemulihan secara offline. Setiap kode hanya dapat digunakan sekali.</p>
         <ul className={`${styles.mono} grid gap-1 text-sm`}>{codes.map((code) => <li key={code}>{code}</li>)}</ul>
-        <button type="button" onClick={() => setCodes([])} className="justify-self-start underline underline-offset-4">Sembunyikan kode</button>
+        <button type="button" onClick={() => setCodes([])} className={textAction}>Sembunyikan kode</button>
       </section>}
       <button type="submit" disabled={busy} className={button}>{busy ? "Memproses…" : state === "full" || state === "partial" ? "Keluar" : state === "anonymous" ? "Masuk" : state === "enroll" ? "Siapkan autentikator" : "Verifikasi"}</button>
-      {["enroll", "challenge", "confirm"].includes(state) && <button id="auth-cancel" type="submit" formNoValidate disabled={busy} className="justify-self-start underline underline-offset-4">Batalkan login</button>}
+      {["enroll", "challenge", "confirm"].includes(state) && <button id="auth-cancel" type="submit" formNoValidate disabled={busy} className={textAction}>Batalkan login</button>}
       <p role="status" aria-live="polite">{message}</p>
     </form>
   );
