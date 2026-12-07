@@ -154,11 +154,11 @@ ID asli ST, AZT, PVT dipertahankan; ID baru menggunakan QA-xxx. Setiap case memu
 | Test ID | Prioritas | Skenario | Hasil yang diharapkan | Referensi | Status |
 |---|---|---|---|---|---|
 | QA-020 | P0 | Workspace desktop/mobile dan keyboard | URL dan tujuh menu tetap; main/footer/fokus dapat dijangkau | FR-001/006; TASK-024 | Not Run |
-| QA-021 | P0 | Light/Dark/System dan perubahan OS | Tema dan token tepat; tanpa sinyal OS gunakan Light | AC-049; TASK-059 | Not Run |
-| QA-022 | P0 | First paint, CSP dan hydration cold/warm | Preferensi valid dipakai sebelum paint jika tersedia; tidak ada flash teramati atau hydration mismatch pada skenario rilis | AC-049/199; TASK-059 | Not Run |
-| QA-023 | P0 | Reload, reset, storage disabled dan enum invalid | Tema tetap setelah reload normal. Reset hanya key tema. Fallback/temporary state aman | AC-199/200; TASK-059 | Not Run |
+| QA-021 | P0 | Light/Dark/System dan perubahan OS | Tema dan token tepat; tanpa sinyal OS gunakan Light | AC-049; TASK-059 | Pass pada Chromium |
+| QA-022 | P0 | First paint, CSP dan hydration cold/warm | Preferensi valid dipakai sebelum paint jika tersedia; tidak ada flash teramati atau hydration mismatch pada skenario rilis | AC-049/199; TASK-059 | Pass pada uji startup terisolasi dan hydration lokal. Verifikasi rilis masih terbuka. |
+| QA-023 | P0 | Reload, reset, storage disabled dan enum invalid | Tema tetap setelah reload normal. Reset hanya key tema. Fallback/temporary state aman | AC-199/200; TASK-059 | Pass pada Chromium |
 | QA-024 | P0 | Timer logo, stop, reload, reduced motion, fokus dan tab hidden | Awal putaran berjarak 10 detik, durasi 1,5 detik, stabil. Semua interupsi bekerja; fallback tidak dianggap Pass untuk fitur motion | AC-201; TASK-061 | Not Run |
-| QA-025 | P0 | SVG asli hasil tracing dan favicon | Siluet, kontras penerapan, ukuran kecil, hak dan approval diperiksa | AC-202; TASK-060 | Not Run |
+| QA-025 | P0 | SVG asli hasil tracing dan favicon | Siluet, kontras penerapan, ukuran kecil, hak dan approval diperiksa | AC-202; TASK-060 | Pass. [Bukti Batch 05](../design/DESIGN_FOUNDATION_IMPLEMENTATION.md#task-060--aset-dan-persetujuan) |
 | QA-026 | P0 | Picker invalid, penautan dan kegagalan penggantian | Unverified/private tanpa izin ditolak, staging tidak dipublikasi, referensi sah lama aman | AC-206; TASK-020/021 | Not Run |
 | QA-027 | P2 | Ganti dan reset tiga shell dari halaman biasa dan utilitas | URL/context/fokus tetap sejauh mungkin; input, editor, akses tidak berubah | AC-203; TASK-062 | Not Run |
 | QA-028 | P2 | Content View dengan filter, sort, halaman, reset | Dataset dan eligibility identik, hanya mode kompatibel yang muncul | AC-048; TASK-051 | Not Run |
@@ -234,3 +234,4 @@ Disposition untuk review pemilik: pertahankan ESLint 9.39.5 sementara pada lint 
 | v0.1.4 | 6 Desember 2026 | Selaraskan status workflow CI dengan implementasi; required checks tetap menunggu verifikasi. |
 | v0.1.5 | 6 Desember 2026 | Catat alternatif ESLint 10 dan batas parity yang masih harus diuji. |
 | v0.1.6 | 6 Desember 2026 | Catat mitigasi ESLint EOL dan keputusan yang diperlukan sebelum release. |
+| v0.1.7 | 8 Desember 2026 | Catat bukti Batch 05 untuk QA-021–023 dan QA-025. |

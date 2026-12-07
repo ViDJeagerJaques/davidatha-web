@@ -4,6 +4,19 @@ const key = "pde.preferences.theme.v1";
 const light = "rgb(232, 220, 192)";
 const dark = "rgb(8, 15, 41)";
 
+test("the layout serves the approved SVG favicon", async ({ page }) => {
+  await page.goto("/");
+  const icon = page.locator('head link[rel="icon"]');
+  await expect(icon).toHaveAttribute("type", "image/svg+xml");
+  await expect(icon).toHaveAttribute("href", /^\/icon\.svg(?:\?|$)/);
+
+  const href = await icon.getAttribute("href");
+  const response = await page.request.get(new URL(href!, page.url()).href);
+  expect(response.ok()).toBe(true);
+  expect(response.headers()["content-type"]).toContain("image/svg+xml");
+  expect(await response.text()).toContain('viewBox="8 8 134 134"');
+});
+
 test("theme choices keep equal dimensions and fixed label positions on desktop and mobile", async ({ page }) => {
   await page.goto("/");
   const field = page.getByRole("group", { name: "Tema" });

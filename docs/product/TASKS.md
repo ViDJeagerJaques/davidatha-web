@@ -110,8 +110,8 @@ Estimasi XS/S/M/L relatif terhadap kompleksitas dan review; bukan durasi pasti. 
 | TASK-056 | Quality & Operations | P2 | Testing | DEFERRED | M | TASK-045, TASK-048, TASK-049, TASK-050, TASK-051, TASK-052, TASK-053, TASK-054, TASK-055, TASK-062, TASK-063 | Release readiness P2 |
 | TASK-057 | Quality & Operations | P0 | Operations | CONDITIONAL | M | TASK-027, TASK-028 | Maintenance dan retensi manual |
 | TASK-058 | Quality & Operations | Pending Review | Verification | DEFERRED | M | TASK-003 | Review fitur prioritas belum ditentukan |
-| TASK-059 | P0 Product | P0 | Implementation | CONDITIONAL | M | TASK-004, TASK-009 | Fondasi tema dan kontrol P0 |
-| TASK-060 | P0 Product | P0 | Asset design | CONDITIONAL | S | — | Rekonstruksi manual monogram SVG |
+| TASK-059 | P0 Product | P0 | Implementation | READY | M | TASK-004, TASK-009 | Fondasi tema dan kontrol P0 |
+| TASK-060 | P0 Product | P0 | Asset design | READY | S | — | Rekonstruksi manual monogram SVG |
 | TASK-061 | P0 Product | P0 | Implementation | CONDITIONAL | S | TASK-024, TASK-060 | Motion logo dan kontrol berhenti P0 |
 | TASK-062 | P2 Expansion | P2 | Implementation | DEFERRED | M | TASK-024, TASK-046, TASK-051 | Site Layout Switcher terpisah |
 | TASK-063 | P2 Expansion | P2 | Implementation | DEFERRED | M | TASK-015, TASK-025, TASK-046, TASK-059 | Admin Appearance Settings |
@@ -997,11 +997,11 @@ Setiap task membaca AGENTS, task ini, requirement dan bagian domain terkait; per
 - Dependencies: TASK-004, TASK-009
 - Required Reading: [Design System](../design/DESIGN_SYSTEM.md), [UI/UX](../design/UI_UX.md), [PRD](PRD.md), [TESTING](../quality/TESTING.md), [AGENTS](../../AGENTS.md).
 - Acceptance Criteria: Pilihan bertahan, reset kembali System, Light fallback, kontrol keyboard, tanpa flash teramati atau mismatch hydration.
-- Verification dan Evidence: QA-021–023; tangkapan first paint, rekaman pilih/reset, console dan uji blocked storage. Status awal Not Run.
+- Verification dan Evidence: QA-021–023; hasil Playwright, batas verifikasi first paint/CSP rilis dan bukti kontrol ada di [catatan Batch 05](../design/DESIGN_FOUNDATION_IMPLEMENTATION.md#task-059--bukti-acceptance-criteria).
 - Definition of Done: AC terpenuhi, bukti tersimpan, gate wajib Pass, review pemilik sesuai scope, dan [DoD](#9-definition-of-ready-dan-done) terpenuhi.
-- Approval: Scope task oleh pemilik; TASK-060 membutuhkan approval visual atas aset aktual.
-- Readiness: CONDITIONAL; verifikasi DoR dan otorisasi eksekusi
-- Status: Not Started
+- Approval: Scope dan refinement kontrol tema ditinjau oleh pemilik.
+- Readiness: READY
+- Status: Ready for Review
 - Release Impact: Gate P0 melalui TASK-028.
 - Effort: M
 
@@ -1013,12 +1013,12 @@ Setiap task membaca AGENTS, task ini, requirement dan bagian domain terkait; per
 - Dependencies: Tidak ada task predecessor
 - Required Reading: [Design System](../design/DESIGN_SYSTEM.md), [UI/UX](../design/UI_UX.md), [PRD](PRD.md), [TESTING](../quality/TESTING.md), [AGENTS](../../AGENTS.md).
 - Acceptance Criteria: Siluet asli lolos review overlay, ukuran kecil terbaca, variasi tema lolos, hak dan persetujuan pemilik tercatat.
-- Verification dan Evidence: QA-025; sumber, SVG/varian, overlay 16/24/28/32 px, hasil ukuran dan bukti approval. Status awal Not Run.
+- Verification dan Evidence: QA-025; sumber, varian SVG, overlay, ukuran kecil, integrasi favicon dan approval ada di [catatan Batch 05](../design/DESIGN_FOUNDATION_IMPLEMENTATION.md#task-060--aset-dan-persetujuan).
 - Definition of Done: AC terpenuhi, bukti tersimpan, gate wajib Pass, review pemilik sesuai scope, dan [DoD](#9-definition-of-ready-dan-done) terpenuhi.
-- Approval: Scope task oleh pemilik; TASK-060 membutuhkan approval visual atas aset aktual.
-- Readiness: CONDITIONAL; verifikasi DoR dan otorisasi eksekusi
-- Status: Not Started
-- Release Impact: Aset wajib sebelum gate P0; tidak ada aset yang sudah dibuat.
+- Approval: Pemilik menyetujui hasil visual dan mengizinkan publikasi tracing di repository serta penggunaan pada situs pada 8 Desember 2026.
+- Readiness: READY
+- Status: Ready for Review
+- Release Impact: Aset wajib sebelum gate P0.
 - Effort: S
 
 ### TASK-061 — Motion logo dan kontrol berhenti P0
@@ -1347,7 +1347,7 @@ TASK-001 → TASK-004 → TASK-006 → TASK-009 → TASK-010 → TASK-011 → TA
 | P2 release ready | TASK-046–056 serta TASK-062/063; compiler per bahasa, PWA privacy, FAQ/search gates; owner approval |
 | Maintenance | TASK-057; setelah recovery dan regression tersedia, operasi produksi hanya dengan approval |
 
-TASK-001 adalah verifikasi teknis pertama ketika owner memberikan scope dan akses repo/toolchain. TASK-002 tetap READY untuk review dokumentasi; TASK-003 memerlukan bukti laporan REV-26 atau disposition atas ketiadaannya. TASK-060 independen secara dependensi task dan tetap Conditional sampai hak sumber, masukan owner dan DoR aset dikonfirmasi. TASK-057 membuktikan kesiapan retensi melalui dry-run, sehingga TASK-029 berada setelah kesiapan retensi. Gate P0 tidak menunggu pekerjaan P2.
+TASK-001 adalah verifikasi teknis pertama ketika owner memberikan scope dan akses repo/toolchain. TASK-002 tetap READY untuk review dokumentasi; TASK-003 memerlukan bukti laporan REV-26 atau disposition atas ketiadaannya. TASK-060 independen secara dependensi task. Bukti hak sumber dan persetujuan visual dicatat dalam [catatan Batch 05](../design/DESIGN_FOUNDATION_IMPLEMENTATION.md#task-060--aset-dan-persetujuan). TASK-057 membuktikan kesiapan retensi melalui dry-run, sehingga TASK-029 berada setelah kesiapan retensi. Gate P0 tidak menunggu pekerjaan P2.
 
 ## 9. Definition of Ready dan Done
 DoR: scope/requirement jelas, dependency selesai, sumber tersedia, AC, environment aman, risiko, gate dan approval teridentifikasi. UI task mengacu pada DESIGN_SYSTEM.md dan UI_UX.md final. Verifikasi dependencies dan keputusan teknis yang masih terbuka.
@@ -1367,3 +1367,4 @@ DoD: approved scope dan AC terpenuhi, gate wajib Pass dengan bukti aktual, N/A h
 |---|---|
 | v0.1.0 | Backlog awal berdasarkan 27 dokumen; mapping FR/AC dan carry-forward; belum final approval. |
 | v0.1.1 | Backlog 58 task lama + TASK-059–063 serta urutan gate rilis. |
+| v0.1.2 | Rekonsiliasi bukti acceptance criteria dan status review TASK-059–060. |
