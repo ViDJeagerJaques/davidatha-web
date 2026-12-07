@@ -5,7 +5,7 @@
 | Project | Personal Digital Ecosystem |
 | Phase | 05 — Development Preparation |
 | Batch | 01 — Development Foundation |
-| Version | v0.1.7 |
+| Version | v0.1.8 |
 | Status | Draft — Pending Development Review |
 | Owner | Project Owner |
 | References | [TECH_STACK](../architecture/TECH_STACK.md), [INFRASTRUCTURE](../architecture/INFRASTRUCTURE.md), [DATABASE](../architecture/DATABASE.md), [AUTHORIZATION](../security/AUTHORIZATION.md), [PRIVACY](../security/PRIVACY.md) |
@@ -70,6 +70,8 @@ Bucket privat; credential scoped ke environment. Browser hanya menerima grant st
 Akses unduhan memeriksa policy konten dan media setiap kali. Signed GET memiliki residual validity hingga expiry; jangan menjanjikan pencabutan seketika. Private proxy/bounded streaming dievaluasi sesuai batas hosting. Tolak ukuran yang tidak dapat diverifikasi. Bersihkan staging setelah periode OD-04 dan grant berakhir; jangan menghapus objek yang masih direferensikan atau dibutuhkan backup.
 
 ## 7. Better Auth
+
+Kebijakan sesi Batch 04B yang disetujui pemilik: sesi tetap berlaku 8 jam sejak diterbitkan tanpa perpanjangan otomatis. Challenge berlaku 5 menit. Operasi sensitif yang mensyaratkan reauthentication harus memeriksa usia bukti faktor terbaru dengan batas 10 menit. PostgreSQL adalah sumber sesi otoritatif dan cookie cache tidak aktif. Trusted-device bypass tidak aktif untuk P0. Sesi password hanya memberi akses ke alur MFA dan logout. FullAdmin memerlukan bukti faktor kedua pada sesi yang sama.
 
 Gunakan satu administrator per environment, tanpa public registration. Provisioning lokal terkendali; TOTP wajib P0. Sesi parsial tidak memenuhi FullAdmin. Exact origin, cookie HttpOnly/Secure pada HTTPS, host-only, SameSite sesuai alur dan diuji. Development HTTP lokal hanya jika konfigurasi yang terisolasi memang membutuhkannya; jangan membawa kelonggaran ini ke Preview/Production.
 
@@ -223,3 +225,4 @@ Jalankan pnpm db:generate untuk menghasilkan SQL dan review; pnpm db:migrate tes
 | v0.1.5 | 7 Desember 2026 | Catat checkpoint pemeriksaan sumber Better Auth dan gate PoC TASK-010. |
 | v0.1.6 | 7 Desember 2026 | Catat hasil PoC PostgreSQL dan batas konfigurasi Better Auth TASK-010. |
 | v0.1.7 | 7 Desember 2026 | Bedakan penolakan signup oleh kebijakan provider dari kegagalan privilege pada bukti AUTH-04. |
+| v0.1.8 | 7 Desember 2026 | Catat keputusan pemilik mengenai expiry sesi, challenge, freshness dan status MFA per sesi. |
