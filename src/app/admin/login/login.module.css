@@ -1,33 +1,8 @@
-.shell {
-  --login-canvas: #e8dcc0;
-  --login-surface: #f7f0df;
-  --login-text: #171717;
-  --login-border: #776b54;
-  --login-action: #0033d9;
-  --login-on-action: #fffbf2;
-  --login-focus: #0033d9;
-  color-scheme: light;
-  background: var(--login-canvas);
-  color: var(--login-text);
-  font-family: "Geist Sans", system-ui, "Segoe UI", sans-serif;
-}
-
-@media (prefers-color-scheme: dark) {
-  .shell {
-    --login-canvas: #080f29;
-    --login-surface: #111e40;
-    --login-text: #e8dcc0;
-    --login-border: #7c91bd;
-    --login-action: #7292ff;
-    --login-on-action: #080f29;
-    --login-focus: #b8c8ff;
-    color-scheme: dark;
-  }
-}
-
-.panel { background: var(--login-surface); }
-.title { font-family: "Instrument Serif", Georgia, "Times New Roman", serif; }
-.mono { font-family: "Geist Mono", ui-monospace, Consolas, monospace; }
-.field { border-color: var(--login-border); }
-.button { background: var(--login-action); color: var(--login-on-action); }
-.shell :is(a, button, input):focus-visible { outline: 2px solid var(--login-focus); outline-offset: 3px; }
+.shell { background: var(--pde-canvas); color: var(--pde-text); }
+.panel { background: var(--pde-surface); border-color: var(--pde-border-subtle); }
+.mono { font-family: var(--pde-mono); }
+.field { border-color: var(--pde-border-control); }
+.button { background: var(--pde-primary); color: var(--pde-on-primary); }
+.button:not(:disabled):hover { background: var(--pde-primary-hover); }
+.button:not(:disabled):active { background: var(--pde-primary-pressed); }
+.button:disabled { background: var(--pde-disabled-bg); color: var(--pde-disabled-fg); }

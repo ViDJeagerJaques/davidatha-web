@@ -1,0 +1,107 @@
+/* FDA-09 semantic palette and type roles from DESIGN_SYSTEM.md. */
+:root {
+  color-scheme: light;
+  --pde-canvas: light-dark(#e8dcc0, #080f29);
+  --pde-surface: light-dark(#f7f0df, #111e40);
+  --pde-raised: light-dark(#fffbf2, #192a53);
+  --pde-hover-bg: light-dark(#efe4cb, #22355f);
+  --pde-text: light-dark(#171717, #e8dcc0);
+  --pde-text-muted: light-dark(#575144, #a7b4d0);
+  --pde-border-subtle: light-dark(#c6b99d, #374973);
+  --pde-border-control: light-dark(#776b54, #7c91bd);
+  --pde-link: light-dark(#0033d9, #a8bbff);
+  --pde-primary: light-dark(#0033d9, #7292ff);
+  --pde-primary-hover: light-dark(#0027aa, #90aaff);
+  --pde-primary-pressed: light-dark(#001d83, #6e8ef8);
+  --pde-on-primary: light-dark(#fffbf2, #080f29);
+  --pde-focus: light-dark(#0033d9, #b8c8ff);
+  --pde-selected-bg: light-dark(#dfe7ff, #293c72);
+  --pde-selected-fg: light-dark(#0027aa, #d8e3ff);
+  --pde-disabled-bg: light-dark(#e3d8bf, #192442);
+  --pde-disabled-fg: light-dark(#776b54, #8491b1);
+  --pde-success-bg: light-dark(#e2eddf, #153630);
+  --pde-success-fg: light-dark(#244c35, #b2e7cc);
+  --pde-warning-bg: light-dark(#f6e7c5, #3f3028);
+  --pde-warning-fg: light-dark(#61400d, #fcd894);
+  --pde-error-bg: light-dark(#f8e3df, #41253d);
+  --pde-error-fg: light-dark(#852b29, #ffbbc5);
+  --pde-info-bg: light-dark(#e3eaff, #233764);
+  --pde-info-fg: light-dark(#17388f, #ccdaff);
+  --pde-dialog-scrim: light-dark(#171717, #020615);
+  --pde-overlay: light-dark(rgb(23 23 23 / 0.48), rgb(2 6 21 / 0.64));
+  --pde-shadow-none: none;
+  --pde-shadow-raised: 0 1px 3px light-dark(rgb(23 23 23 / 0.12), rgb(2 6 21 / 0.48));
+  --pde-shadow-overlay: 0 8px 24px light-dark(rgb(23 23 23 / 0.18), rgb(2 6 21 / 0.68));
+  --pde-sans: "Geist", system-ui, "Segoe UI", sans-serif;
+  --pde-serif: "Instrument Serif", Georgia, "Times New Roman", serif;
+  --pde-mono: "Geist Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) { color-scheme: dark; }
+}
+
+:root[data-theme="dark"] { color-scheme: dark; }
+
+@theme inline {
+  --color-canvas: var(--pde-canvas);
+  --color-surface: var(--pde-surface);
+  --color-raised: var(--pde-raised);
+  --color-hover-bg: var(--pde-hover-bg);
+  --color-text: var(--pde-text);
+  --color-text-muted: var(--pde-text-muted);
+  --color-border-subtle: var(--pde-border-subtle);
+  --color-border-control: var(--pde-border-control);
+  --color-link: var(--pde-link);
+  --color-primary: var(--pde-primary);
+  --color-primary-hover: var(--pde-primary-hover);
+  --color-primary-pressed: var(--pde-primary-pressed);
+  --color-on-primary: var(--pde-on-primary);
+  --color-focus: var(--pde-focus);
+  --color-selected-bg: var(--pde-selected-bg);
+  --color-selected-fg: var(--pde-selected-fg);
+  --color-disabled-bg: var(--pde-disabled-bg);
+  --color-disabled-fg: var(--pde-disabled-fg);
+  --color-success-bg: var(--pde-success-bg);
+  --color-success-fg: var(--pde-success-fg);
+  --color-warning-bg: var(--pde-warning-bg);
+  --color-warning-fg: var(--pde-warning-fg);
+  --color-error-bg: var(--pde-error-bg);
+  --color-error-fg: var(--pde-error-fg);
+  --color-info-bg: var(--pde-info-bg);
+  --color-info-fg: var(--pde-info-fg);
+  --color-dialog-scrim: var(--pde-dialog-scrim);
+  --color-overlay: var(--pde-overlay);
+  --shadow-raised: var(--pde-shadow-raised);
+  --shadow-overlay: var(--pde-shadow-overlay);
+  --font-sans: var(--pde-sans);
+  --font-serif: var(--pde-serif);
+  --font-mono: var(--pde-mono);
+}
+
+@layer base {
+  html { background: var(--pde-canvas); color: var(--pde-text); }
+  body { font: 400 1rem/1.6 var(--pde-sans); }
+  :where(a, button, input, select, textarea, summary):focus-visible {
+    outline: 2px solid var(--pde-focus);
+    outline-offset: 2px;
+  }
+  :where(input, select, textarea) { accent-color: var(--pde-primary); }
+}
+
+@layer components {
+  .type-display { font: 400 clamp(3rem, 8vw, 5rem)/1 var(--pde-serif); letter-spacing: -0.025em; }
+  .type-editorial { font: 400 clamp(2.5rem, 6vw, 4rem)/1.05 var(--pde-serif); letter-spacing: -0.02em; }
+  .type-functional { font: 650 clamp(1.875rem, 4vw, 2.5rem)/1.2 var(--pde-sans); letter-spacing: -0.02em; }
+  .type-section { font: 650 clamp(1.75rem, 3vw, 2.25rem)/1.2 var(--pde-sans); letter-spacing: -0.02em; }
+  .type-subsection { font: 600 clamp(1.375rem, 3vw, 1.75rem)/1.25 var(--pde-sans); letter-spacing: -0.015em; }
+  .type-group { font: 600 1.25rem/1.35 var(--pde-sans); letter-spacing: -0.01em; }
+  .type-subgroup { font: 600 1.125rem/1.4 var(--pde-sans); }
+  .type-minor { font: 650 1rem/1.45 var(--pde-sans); }
+  .type-small, .type-table { font: 400 0.875rem/1.5 var(--pde-sans); }
+  .type-caption { font: 400 0.75rem/1.5 var(--pde-sans); letter-spacing: 0.01em; }
+  .type-label { font: 550 0.875rem/1.4 var(--pde-sans); }
+  .type-button { font: 600 0.875rem/1.4 var(--pde-sans); }
+  .type-metadata { font: 400 0.8125rem/1.5 var(--pde-mono); }
+  .type-code { font: 400 clamp(0.8125rem, 2vw, 0.875rem)/1.55 var(--pde-mono); }
+}

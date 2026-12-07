@@ -169,16 +169,16 @@ export function SettingsPanel() {
   return (
     <div className="mt-6 space-y-8">
       {statusMessage ? (
-        <p role="status" className="border border-current/25 p-3 text-sm">
+        <p role="status" className="type-small bg-info-bg p-3 text-info-fg">
           {statusMessage}
         </p>
       ) : null}
 
-      <section aria-labelledby="password-heading" className="space-y-4 border-t border-current/15 pt-6">
+      <section aria-labelledby="password-heading" className="space-y-4 border-t border-border-subtle pt-6">
         <h2 id="password-heading" className="text-xl font-semibold">
           Ubah kata sandi
         </h2>
-        <p className="text-sm opacity-80">
+        <p className="type-small text-text-muted">
           Minimal 12 karakter, maksimal 128 karakter. Mengubah kata sandi akan mencabut seluruh sesi dan mewajibkan login ulang dengan TOTP.
         </p>
         <form onSubmit={submitPasswordChange} className="space-y-4">
@@ -190,7 +190,7 @@ export function SettingsPanel() {
               autoComplete="current-password"
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
-              className="w-full border border-current/30 bg-transparent px-3 py-2"
+              className={`${styles.field} w-full border bg-transparent px-3 py-2`}
             />
           </label>
           <label className="block space-y-1 text-sm">
@@ -203,7 +203,7 @@ export function SettingsPanel() {
               autoComplete="new-password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              className="w-full border border-current/30 bg-transparent px-3 py-2"
+              className={`${styles.field} w-full border bg-transparent px-3 py-2`}
             />
           </label>
           <button type="submit" disabled={busy} className={`${styles.button} px-4 py-2 text-sm font-medium`}>
@@ -212,7 +212,7 @@ export function SettingsPanel() {
         </form>
       </section>
 
-      <section aria-labelledby="sessions-heading" className="space-y-4 border-t border-current/15 pt-6">
+      <section aria-labelledby="sessions-heading" className="space-y-4 border-t border-border-subtle pt-6">
         <div className="flex items-center justify-between gap-4">
           <h2 id="sessions-heading" className="text-xl font-semibold">
             Sesi aktif ({data.sessions.length})
@@ -221,28 +221,28 @@ export function SettingsPanel() {
             type="button"
             disabled={busy || data.sessions.length <= 1}
             onClick={revokeOtherSessions}
-            className="border border-current/30 px-3 py-1.5 text-sm font-medium disabled:opacity-50"
+            className="type-button border border-border-control px-3 py-2 disabled:bg-disabled-bg disabled:text-disabled-fg"
           >
             Cabut sesi lain
           </button>
         </div>
         <ul className="space-y-2 text-sm">
           {data.sessions.map((item) => (
-            <li key={item.id} className="border border-current/15 p-3">
+            <li key={item.id} className="border border-border-subtle p-3">
               <div className="font-medium">{item.isCurrent ? "Sesi saat ini" : "Sesi lain"}</div>
-              <div className="opacity-75">Kedaluwarsa: {item.expiresAt}</div>
+              <div className="type-metadata text-text-muted">Kedaluwarsa: {item.expiresAt}</div>
             </li>
           ))}
         </ul>
       </section>
 
-      <section aria-labelledby="features-heading" className="space-y-4 border-t border-current/15 pt-6">
+      <section aria-labelledby="features-heading" className="space-y-4 border-t border-border-subtle pt-6">
         <h2 id="features-heading" className="text-xl font-semibold">
           Kontrol fitur (FR-132)
         </h2>
         <div className="space-y-2">
           {Object.entries(data.featureFlags).map(([key, enabled]) => (
-            <label key={key} className="flex items-center justify-between gap-4 border border-current/15 p-3 text-sm">
+            <label key={key} className="flex items-center justify-between gap-4 border border-border-subtle p-3 text-sm">
               <span>{FEATURE_LABELS[key] ?? key}</span>
               <input
                 type="checkbox"
@@ -255,13 +255,13 @@ export function SettingsPanel() {
         </div>
       </section>
 
-      <section aria-labelledby="audit-heading" className="space-y-4 border-t border-current/15 pt-6">
+      <section aria-labelledby="audit-heading" className="space-y-4 border-t border-border-subtle pt-6">
         <h2 id="audit-heading" className="text-xl font-semibold">
           Log audit keamanan terbaru
         </h2>
         <ul className="space-y-2 text-xs">
           {data.auditLogs.map((entry) => (
-            <li key={entry.id} className="border border-current/15 p-2.5">
+            <li key={entry.id} className="type-metadata border border-border-subtle p-2.5">
               <span className="font-semibold">{entry.action}</span> — {entry.outcome} ({entry.createdAt})
             </li>
           ))}

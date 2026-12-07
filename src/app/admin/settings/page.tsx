@@ -6,18 +6,18 @@ export default function AdminSettingsPage() {
   return (
     <main className={`${styles.shell} min-h-dvh px-5 py-12`}>
       <section
-        className={`${styles.panel} mx-auto w-full max-w-2xl border border-current/20 p-6 sm:p-10`}
+        className={`${styles.panel} mx-auto w-full max-w-2xl border p-6 sm:p-10`}
         aria-labelledby="settings-title"
       >
         <div className="flex items-center justify-between gap-4">
-          <Link href="/" className="text-sm font-medium underline underline-offset-4">
+          <Link href="/" className="type-label text-link underline underline-offset-4">
             davidatha.my.id
           </Link>
-          <Link href="/admin/login" className="text-sm font-medium underline underline-offset-4">
+          <Link href="/admin/login" className="type-label text-link underline underline-offset-4">
             Autentikasi
           </Link>
         </div>
-        <h1 id="settings-title" className={`${styles.title} mt-6 text-4xl`}>
+        <h1 id="settings-title" className="type-functional mt-6">
           Pengaturan akun &amp; keamanan
         </h1>
         <SettingsPanel />
