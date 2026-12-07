@@ -1,8 +1,10 @@
 import { betterAuth } from "better-auth/minimal";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { createAuthMiddleware } from "better-auth/api";
+import { twoFactor } from "better-auth/plugins/two-factor";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { authSchema } from "../../db/auth-schema.ts";
-import { freshFactorSeconds, sessionLifetimeSeconds, type AuthConfig } from "./auth-policy.ts";
+import { challengeLifetimeSeconds, freshFactorSeconds, sessionLifetimeSeconds, type AuthConfig } from "./auth-policy.ts";
 
 function configureAuth(db: NodePgDatabase, config: AuthConfig, operator: boolean) {
   return betterAuth({
@@ -11,6 +13,17 @@ function configureAuth(db: NodePgDatabase, config: AuthConfig, operator: boolean
     emailAndPassword: { enabled: true, disableSignUp: !operator, autoSignIn: !operator },
     session: { expiresIn: sessionLifetimeSeconds, freshAge: freshFactorSeconds, disableSessionRefresh: true, cookieCache: { enabled: false } },
     advanced: { cookiePrefix: `davidatha-${config.environment}` },
+    plugins: [twoFactor({ twoFactorCookieMaxAge: challengeLifetimeSeconds, backupCodeOptions: { storeBackupCodes: "encrypted" } })],
+    hooks: { before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== "/sign-out") return;
+      const challenge = ctx.context.createAuthCookie("two_factor");
+      const identifier = await ctx.getSignedCookie(challenge.name, ctx.context.secret);
+      if (identifier) {
+        await ctx.context.internalAdapter.consumeVerificationValue(identifier);
+        await ctx.context.internalAdapter.consumeVerificationValue(`2fa-attempts-${identifier}`);
+      }
+      ctx.setCookie(challenge.name, "", { ...challenge.attributes, maxAge: 0 });
+    }) },
     logger: { disabled: true },
   });
 }

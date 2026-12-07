@@ -4,13 +4,14 @@ import { Client } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { authEnvironment } from "../src/lib/server/auth-policy.ts";
 import { provisionAdministrator } from "../src/lib/server/auth-provider.ts";
+import { recoverAdministrator } from "../src/lib/server/auth-recovery.ts";
 import { databaseIdentityQuery, validateDatabaseIdentity, validateDatabaseUrl } from "../src/lib/server/environment.ts";
 
 const [operation, target] = process.argv.slice(2);
 let client;
 let prompt;
 try {
-  if (operation !== "provision" || !["development", "test"].includes(target) || !process.stdin.isTTY) throw new Error("Invalid invocation");
+  if (!["provision", "recover"].includes(operation) || !["development", "test"].includes(target) || !process.stdin.isTTY) throw new Error("Invalid invocation");
   if (process.env.VERCEL_ENV) throw new Error("Deployment environment is not allowed");
   process.loadEnvFile(target === "test" ? ".env.test.local" : ".env.local");
   const config = authEnvironment(process.env);
@@ -23,16 +24,22 @@ try {
   let hidden = false;
   const output = new Writable({ write(chunk, _encoding, callback) { if (!hidden) process.stdout.write(chunk); callback(); } });
   prompt = createInterface({ input: process.stdin, output, terminal: true });
-  const email = (await prompt.question("Administrator email: ")).trim();
-  hidden = true;
-  process.stdout.write("Administrator password (hidden): ");
-  const password = await prompt.question("");
-  process.stdout.write("\nConfirm password (hidden): ");
-  const confirmation = await prompt.question("");
-  process.stdout.write("\n");
-  if (password !== confirmation) throw new Error("Confirmation mismatch");
-  await provisionAdministrator(drizzle(client), config, { name: "Administrator", email, password });
-  console.log("Administrator provisioned. Complete second-factor enrollment before protected access.");
+  if (operation === "recover") {
+    if (await prompt.question(`Type recover ${target} to revoke all sessions and reset MFA: `) !== `recover ${target}`) throw new Error("Confirmation mismatch");
+    await recoverAdministrator(drizzle(client));
+    console.log("Recovery recorded. Complete second-factor enrollment before protected access.");
+  } else {
+    const email = (await prompt.question("Administrator email: ")).trim();
+    hidden = true;
+    process.stdout.write("Administrator password (hidden): ");
+    const password = await prompt.question("");
+    process.stdout.write("\nConfirm password (hidden): ");
+    const confirmation = await prompt.question("");
+    process.stdout.write("\n");
+    if (password !== confirmation) throw new Error("Confirmation mismatch");
+    await provisionAdministrator(drizzle(client), config, { name: "Administrator", email, password });
+    console.log("Administrator provisioned. Complete second-factor enrollment before protected access.");
+  }
 } catch {
   console.error("Auth operator command failed safely. Check the local target, role grants and input.");
   process.exitCode = 1;

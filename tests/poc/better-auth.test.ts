@@ -1,4 +1,4 @@
-import { createHmac, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { betterAuth } from "better-auth/minimal";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { twoFactor } from "better-auth/plugins";
@@ -7,26 +7,13 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import type { Client } from "pg";
 import { expect, it } from "vitest";
 import { authSchema } from "./auth-schema";
+import { authenticatorCode } from "./authenticator";
 import { disposablePostgres } from "./postgres";
 
 const origin = "http://127.0.0.1:34990";
 const email = "admin@example.invalid";
 const randomSecret = () => randomBytes(32).toString("hex");
 
-function authenticatorCode(secret: string) {
-  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-  const bits = [...secret.replace(/=+$/, "")].map((character) => {
-    const value = alphabet.indexOf(character);
-    if (value < 0) throw new Error("Invalid Base32 in fixture enrollment");
-    return value.toString(2).padStart(5, "0");
-  }).join("");
-  const bytes = Buffer.from((bits.match(/.{8}/g) ?? []).map((byte) => parseInt(byte, 2)));
-  const counter = Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
-  const digest = createHmac("sha1", bytes).update(counter).digest();
-  const offset = digest.at(-1)! & 0x0f;
-  return ((digest.readUInt32BE(offset) & 0x7fffffff) % 1000000).toString().padStart(6, "0");
-}
 
 function auth(client: Client, secret: string, { provisioning = false, cache = false, throttle = false } = {}) {
   return betterAuth({
