@@ -4,6 +4,43 @@ const key = "pde.preferences.theme.v1";
 const light = "rgb(232, 220, 192)";
 const dark = "rgb(8, 15, 41)";
 
+test("theme choices keep equal dimensions and fixed label positions on desktop and mobile", async ({ page }) => {
+  await page.goto("/");
+  const field = page.getByRole("group", { name: "Tema" });
+  const system = field.getByRole("radio", { name: "System" });
+  const darkChoice = field.getByRole("radio", { name: "Dark" });
+  const reset = field.getByRole("button", { name: "Reset tema" });
+  await expect(system).toBeEnabled();
+
+  const geometry = () => field.locator("label").evaluateAll((labels) => labels.map((label) => {
+    const control = label.getBoundingClientRect();
+    const text = label.querySelector("span > span")!.getBoundingClientRect();
+    return { width: control.width, height: control.height, labelX: text.x, labelY: text.y, row: control.top, bottom: control.bottom };
+  }));
+
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: 720 });
+    await reset.click();
+    const before = await geometry();
+    expect(before).toHaveLength(3);
+    expect(Math.max(...before.map((item) => item.width)) - Math.min(...before.map((item) => item.width))).toBeLessThan(1);
+    for (const choice of before) {
+      expect(choice.height).toBe(before[0].height);
+      expect(choice.width).toBeGreaterThanOrEqual(44);
+      expect(choice.height).toBeGreaterThanOrEqual(44);
+    }
+    const resetBox = (await reset.boundingBox())!;
+    expect(resetBox.height).toBeGreaterThanOrEqual(44);
+    expect(resetBox.width).toBeGreaterThanOrEqual(44);
+    if (width === 1280) expect(resetBox.y).toBe(before[0].row);
+    else expect(resetBox.y).toBeGreaterThan(before[0].bottom);
+    await field.locator("label").filter({ has: page.getByRole("radio", { name: "Dark" }) }).click();
+    await expect(darkChoice).toBeChecked();
+    expect(await geometry()).toEqual(before);
+    expect(await page.locator("html").evaluate((root) => root.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+});
+
 test("System tracks the OS, keyboard selects a theme and reset only removes the theme key", async ({ page }, testInfo) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));

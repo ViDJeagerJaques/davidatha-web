@@ -1,0 +1,46 @@
+.controls,
+.choices {
+  display: grid;
+  align-items: stretch;
+  gap: var(--pde-space-2);
+}
+
+.choices { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+.choice {
+  display: grid;
+  grid-template-rows: var(--pde-control-icon-size) auto;
+  align-content: center;
+  justify-items: center;
+  gap: var(--pde-space-1);
+  block-size: 100%;
+  padding-inline: var(--pde-space-2);
+  text-align: center;
+}
+
+.mark {
+  inline-size: var(--pde-control-icon-size);
+  block-size: var(--pde-control-icon-size);
+  visibility: hidden;
+}
+
+label:has(input:checked) .mark { visibility: visible; }
+
+.reset {
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid transparent;
+}
+
+@media (min-width: 40rem) {
+  .controls { grid-template-columns: max-content max-content; }
+
+  .choice {
+    grid-template: auto / var(--pde-control-icon-size) 1fr;
+    align-items: center;
+    justify-items: start;
+    gap: var(--pde-space-2);
+    padding-inline: var(--pde-space-3);
+    text-align: start;
+  }
+}

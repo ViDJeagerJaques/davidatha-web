@@ -155,11 +155,11 @@ export function SettingsPanel() {
 
   if (unauthorized || !data) {
     return (
-      <div className="mt-6 space-y-4">
+      <div className="grid justify-items-start gap-4">
         <p role="status" className="text-sm leading-relaxed">
           {statusMessage}
         </p>
-        <Link href="/admin/login" className={`${styles.button} inline-block px-4 py-2 text-sm font-medium`}>
+        <Link href="/admin/login" className={`${styles.button} pde-control type-button`}>
           Ke halaman login
         </Link>
       </div>
@@ -167,7 +167,7 @@ export function SettingsPanel() {
   }
 
   return (
-    <div className="mt-6 space-y-8">
+    <div className="grid gap-8">
       {statusMessage ? (
         <p role="status" className="type-small bg-info-bg p-3 text-info-fg">
           {statusMessage}
@@ -181,8 +181,8 @@ export function SettingsPanel() {
         <p className="type-small text-text-muted">
           Minimal 12 karakter, maksimal 128 karakter. Mengubah kata sandi akan mencabut seluruh sesi dan mewajibkan login ulang dengan TOTP.
         </p>
-        <form onSubmit={submitPasswordChange} className="space-y-4">
-          <label className="block space-y-1 text-sm">
+        <form onSubmit={submitPasswordChange} className="grid justify-items-start gap-4">
+          <label className="grid w-full gap-1 text-sm">
             <span>Kata sandi saat ini</span>
             <input
               type="password"
@@ -190,10 +190,10 @@ export function SettingsPanel() {
               autoComplete="current-password"
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
-              className={`${styles.field} w-full border bg-transparent px-3 py-2`}
+              className={`${styles.field} pde-control w-full border bg-transparent`}
             />
           </label>
-          <label className="block space-y-1 text-sm">
+          <label className="grid w-full gap-1 text-sm">
             <span>Kata sandi baru</span>
             <input
               type="password"
@@ -203,17 +203,17 @@ export function SettingsPanel() {
               autoComplete="new-password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              className={`${styles.field} w-full border bg-transparent px-3 py-2`}
+              className={`${styles.field} pde-control w-full border bg-transparent`}
             />
           </label>
-          <button type="submit" disabled={busy} className={`${styles.button} px-4 py-2 text-sm font-medium`}>
+          <button type="submit" disabled={busy} className={`${styles.button} pde-control type-button`}>
             Simpan kata sandi baru
           </button>
         </form>
       </section>
 
       <section aria-labelledby="sessions-heading" className="space-y-4 border-t border-border-subtle pt-6">
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <h2 id="sessions-heading" className="text-xl font-semibold">
             Sesi aktif ({data.sessions.length})
           </h2>
@@ -221,7 +221,7 @@ export function SettingsPanel() {
             type="button"
             disabled={busy || data.sessions.length <= 1}
             onClick={revokeOtherSessions}
-            className="type-button border border-border-control px-3 py-2 disabled:bg-disabled-bg disabled:text-disabled-fg"
+            className="pde-control type-button border border-border-control disabled:bg-disabled-bg disabled:text-disabled-fg"
           >
             Cabut sesi lain
           </button>
@@ -242,10 +242,11 @@ export function SettingsPanel() {
         </h2>
         <div className="space-y-2">
           {Object.entries(data.featureFlags).map(([key, enabled]) => (
-            <label key={key} className="flex items-center justify-between gap-4 border border-border-subtle p-3 text-sm">
+            <label key={key} className="pde-control flex items-center justify-between gap-4 border border-border-subtle text-sm">
               <span>{FEATURE_LABELS[key] ?? key}</span>
               <input
                 type="checkbox"
+                className="size-5 shrink-0"
                 checked={enabled}
                 disabled={busy}
                 onChange={(e) => void toggleFeature(key, e.target.checked)}

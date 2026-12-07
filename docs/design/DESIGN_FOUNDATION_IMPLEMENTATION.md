@@ -3,6 +3,7 @@
 | Versi | Tanggal | Lingkup |
 |---|---|---|
 | v0.1.0 | 8 Desember 2026 | Implementasi TASK-059 dan checkpoint aset TASK-060 |
+| v0.1.1 | 8 Desember 2026 | Rapikan ukuran, ritme, dan reflow kontrol berdasarkan review visual pemilik |
 
 Sumber visual adalah [DESIGN_SYSTEM](DESIGN_SYSTEM.md) §11 dan sumber perilaku adalah [UI_UX](UI_UX.md). Implementasi mengikuti FR-049/199/200 dan bukti QA-021–023. Token FDA-09 dipetakan melalui CSS custom properties dan alias Tailwind. Warna diwariskan di halaman awal, login, dan pengaturan akun. Judul editorial memakai Instrument Serif. Judul fungsional dan form memakai Geist, serta metadata dan kode memakai Geist Mono.
 
@@ -41,6 +42,8 @@ Perhitungan kontras sRGB dari token yang dipakai menghasilkan rasio berikut. Has
 | Indikator fokus / canvas | 6,23:1 | 11,47:1 |
 
 `tests/e2e/theme.spec.ts` mencakup tema awal sebelum hydration, interaksi keyboard, pilihan tersimpan, perubahan OS, reset, penyimpanan ditolak dan reflow 320 px. Jalankan `pnpm exec playwright test tests/e2e/theme.spec.ts` dengan browser yang tersedia. Set `PDE_THEME_CAPTURE=1` jika memerlukan tangkapan Warm Ivory dan Midnight Cobalt di `test-results`.
+
+Theme Switcher memakai tiga kolom Grid dengan lebar setara dan slot ikon 20 px yang tetap terisi secara layout saat centang tidak terlihat. Reset berada sejajar di desktop dan pindah ke baris tersendiri di layar sempit. Ukuran minimum 44 px dan radius 6 px berasal dari token kontrol Design System. Login dan pengaturan akun memakai ukuran minimum serta ritme panel dan form bersama. Regression test memeriksa dimensi pilihan, posisi label saat pilihan berubah, target Reset, dan overflow pada viewport 320 px dan 1280 px.
 
 ## TASK-060 — Blocked
 

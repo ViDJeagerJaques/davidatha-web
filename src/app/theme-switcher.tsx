@@ -2,6 +2,7 @@
 
 import { useId, useSyncExternalStore } from "react";
 import { currentTheme, serverTheme, setTheme, subscribeTheme, themeChoices } from "./theme-preference";
+import styles from "./theme-switcher.module.css";
 
 const labels = { light: "Light", dark: "Dark", system: "System" };
 const subscribeReady = () => () => {};
@@ -16,17 +17,19 @@ export function ThemeSwitcher() {
   return (
     <fieldset className="min-w-0" disabled={!ready}>
       <legend className="type-label mb-2 text-text-muted">Tema</legend>
-      <div className="flex flex-wrap items-center gap-2">
-        {themeChoices.map((choice) => (
-          <label key={choice} className="relative">
-            <input className="peer sr-only" type="radio" name={id} value={choice} checked={theme === choice} onChange={() => setTheme(choice)} />
-            <span className="type-button inline-flex min-h-11 min-w-18 items-center gap-2 rounded border border-border-control bg-surface px-3 text-text peer-checked:border-selected-fg peer-checked:bg-selected-bg peer-checked:text-selected-fg peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus hover:bg-hover-bg">
-              <span aria-hidden="true" className={theme === choice ? "visible" : "invisible"}>✓</span>
-              {labels[choice]}
-            </span>
-          </label>
-        ))}
-        <button type="button" className="type-button min-h-11 px-2 text-link underline underline-offset-4" onClick={() => setTheme("system", true)}>
+      <div className={styles.controls}>
+        <div className={styles.choices}>
+          {themeChoices.map((choice) => (
+            <label key={choice} className="relative">
+              <input className="peer sr-only" type="radio" name={id} value={choice} checked={theme === choice} onChange={() => setTheme(choice)} />
+              <span className={`${styles.choice} pde-control type-button border border-border-control bg-surface text-text peer-checked:border-selected-fg peer-checked:bg-selected-bg peer-checked:text-selected-fg peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus hover:bg-hover-bg`}>
+                <svg className={styles.mark} aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m4 10 4 4 8-8" /></svg>
+                <span>{labels[choice]}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+        <button type="button" className={`${styles.reset} pde-control type-button text-link underline underline-offset-4 hover:bg-hover-bg`} onClick={() => setTheme("system", true)}>
           Reset tema
         </button>
       </div>
