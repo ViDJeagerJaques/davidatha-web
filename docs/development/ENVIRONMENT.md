@@ -235,6 +235,18 @@ Gunakan APP_ENV development atau test; Preview dan Production ditolak sampai iso
 
 Jalankan pnpm db:generate untuk menghasilkan SQL dan review; pnpm db:migrate test atau pnpm db:migrate development memeriksa target, identitas, privilege, membership, akses silang, hash riwayat migration dan snapshot sebelum migration. Preflight server menolak APP_ENV invalid sebelum membuka port. Tidak ada migration otomatis pada startup. Rollback transaksi bukan downgrade migration atau pemulihan backup.
 
+## Implementasi Batch 04C — Authorization, Rate Limiting & Account Security
+
+- **Migration aditif `0003_security_rate_limit_audit_settings`:** Menambahkan tabel `rate_limit`, `audit_logs` (retensi 90 hari sesuai `OD-04`), dan `website_settings` (`feature_flags` untuk `FR-132`).
+- **Least-privilege grants `runtime`:** `rate_limit` (`SELECT, INSERT, UPDATE, DELETE`), `audit_logs` (`SELECT, INSERT` saja; `UPDATE`/`DELETE` ditolak), `website_settings` (`SELECT, INSERT, UPDATE`), dan `account` (`UPDATE (password, updated_at)` khusus operasi server sah).
+- **Trusted client identity (`SEC-06`):** Header `X-Forwarded-For` / `X-Real-IP` dari client tidak dipercaya. Identitas hanya mengambil `x-vercel-forwarded-for` apabila `TRUSTED_PROXY_PLATFORM=vercel` terkonfigurasi eksplisit, atau fallback bucket non-spoofable yang di-hash SHA-256.
+- **Rate limiter terdistribusi PostgreSQL (`SEC-07`):**
+  - `sign_in` (5 gagal / 15 menit, reset saat login valid) + `sign_in_flood` (20 total / 15 menit).
+  - `verify_totp` & `verify_backup_code` (masing-masing 5 gagal / 15 menit, reset saat verifikasi valid) + `*_flood` (20 total / 15 menit).
+  - `two_factor_enable` & `change_password` (5 percobaan / 15 menit).
+  - `admin_settings_mutation` (20 percobaan / 15 menit).
+  - *Key derivation:* `<operation>:<sha256_prefix(identity)>`. *Reset:* otomatis saat selisih waktu melewati window (tanpa permanent lockout). *Trade-off:* memakai 1 row lock per bucket pada PostgreSQL (Rp0, konsisten lintas instance) dan fail-closed (HTTP 503) ketika storage tidak tersedia.
+
 ## 19. Riwayat revisi
 
 | Versi | Tanggal | Perubahan |
@@ -249,3 +261,4 @@ Jalankan pnpm db:generate untuk menghasilkan SQL dan review; pnpm db:migrate tes
 | v0.1.7 | 7 Desember 2026 | Bedakan penolakan signup oleh kebijakan provider dari kegagalan privilege pada bukti AUTH-04. |
 | v0.1.8 | 7 Desember 2026 | Catat keputusan pemilik mengenai expiry sesi, challenge, freshness dan status MFA per sesi. |
 | v0.1.9 | 7 Desember 2026 | Dokumentasikan migration auth lokal, grant operator/runtime, MFA, recovery, dan cara verifikasi disposable. |
+| v0.1.10 | 7 Desember 2026 | Batch 04C: dokumentasikan migration `0003`, least-privilege grants, trusted identity, dan kebijakan rate limiter PostgreSQL (`SEC-01`–`SEC-07`). |
