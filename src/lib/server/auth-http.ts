@@ -205,17 +205,31 @@ async function dispatch(
   const [enrollment] = await db.select({ id: twoFactor.id }).from(twoFactor)
     .where(and(eq(twoFactor.userId, verified.user.id), eq(twoFactor.verified, true))).limit(1);
   if (!enrollment) return respond({ code: "AUTH_UNAVAILABLE" }, 503);
-  const updated = await db.update(session).set({ secondFactorAt: new Date() })
-    .where(and(eq(session.id, verified.session.id), eq(session.userId, verified.user.id), gt(session.expiresAt, new Date())))
-    .returning({ id: session.id });
-  if (updated.length !== 1) return respond({ code: "AUTH_UNAVAILABLE" }, 503);
+  const auditAction = action === "two-factor/verify-backup-code" ? "auth.verify_backup_code" : "auth.verify_totp";
+  try {
+    await db.transaction(async (tx) => {
+      const updated = await tx.update(session).set({ secondFactorAt: new Date() })
+        .where(and(eq(session.id, verified.session.id), eq(session.userId, verified.user.id), gt(session.expiresAt, new Date())))
+        .returning({ id: session.id });
+      if (updated.length !== 1) throw new Error("Session promotion failed");
+      await recordSecurityAudit(tx, {
+        actorRef: verified.user.id,
+        action: auditAction,
+        targetRef: verified.session.id,
+        requestId,
+        outcome: "success",
+      });
+    });
+  } catch {
+    // Compensate on audit/promotion failure: revoke the rotated session and clear auth cookies.
+    await db.delete(session).where(eq(session.id, verified.session.id)).catch(() => {});
+    const failed = respond({ code: "AUTH_UNAVAILABLE" }, 503);
+    const secure = config.origin.startsWith("https://") ? "; Secure" : "";
+    const prefix = `davidatha-${config.environment}`;
+    failed.headers.append("Set-Cookie", `${prefix}.session_token=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${secure}`);
+    failed.headers.append("Set-Cookie", `${prefix}.two_factor=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${secure}`);
+    return failed;
+  }
   if (pairedPolicy) await resetRateLimit(db, pairedPolicy.failedOp, identityBucket).catch(() => {});
-  await recordSecurityAudit(db, {
-    actorRef: verified.user.id,
-    action: action === "two-factor/verify-backup-code" ? "auth.verify_backup_code" : "auth.verify_totp",
-    targetRef: verified.session.id,
-    requestId,
-    outcome: "success",
-  }).catch(() => {});
   return withCookies({ state: "full" });
 }

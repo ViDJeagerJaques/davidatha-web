@@ -7,7 +7,7 @@ import { adminSettingsRequest } from "../../src/lib/server/admin-settings-http";
 import { authRequest } from "../../src/lib/server/auth-http";
 import { authEnvironment, freshFactorSeconds } from "../../src/lib/server/auth-policy";
 import { provisionAdministrator } from "../../src/lib/server/auth-provider";
-import { requireFeatureEnabled } from "../../src/lib/server/feature-flags";
+import { getFeatureFlags, requireFeatureEnabled, saveFeatureFlags } from "../../src/lib/server/feature-flags";
 import { grantAuthFixture } from "./auth-test-grants";
 import { authenticatorCode } from "./authenticator";
 import { disposablePostgres } from "./postgres";
@@ -211,6 +211,83 @@ describe.skipIf(!pgBin)("TASK-015 account settings, password change, and feature
       expect(dump).not.toContain(oldPassword);
       expect(dump).not.toContain(newPassword);
       expect(dump).not.toContain(secret);
+    } finally {
+      await Promise.allSettled(clients.map((c) => c.end()));
+      await cluster.close();
+    }
+  }, 60000);
+
+  it("preserves both patches during concurrent initial creation and concurrent updates (Finding 02 regression)", async () => {
+    const cluster = await disposablePostgres(pgBin!);
+    const clients: Client[] = [];
+    try {
+      const fixture = await cluster.provision("test");
+      const runtimeA = fixture.login();
+      const runtimeB = fixture.login();
+      const operator = fixture.operatorLogin();
+      clients.push(fixture.owner, runtimeA, runtimeB, operator);
+      await fixture.owner.connect();
+      await migrate(drizzle(fixture.owner), { migrationsFolder: "./drizzle" });
+      await grantAuthFixture(fixture);
+      await Promise.all([runtimeA.connect(), runtimeB.connect(), operator.connect()]);
+
+      const dbA = drizzle(runtimeA);
+      const dbB = drizzle(runtimeB);
+
+      // 1. Concurrent initial row creation with disjoint patches
+      const [initA, initB] = await Promise.all([
+        saveFeatureFlags({
+          db: dbA,
+          actorUserId: "admin-1",
+          requestId: "req-init-a",
+          patch: { public_projects: false },
+        }),
+        saveFeatureFlags({
+          db: dbB,
+          actorUserId: "admin-1",
+          requestId: "req-init-b",
+          patch: { public_guestbook: true },
+        }),
+      ]);
+      expect(initA.ok).toBe(true);
+      expect(initB.ok).toBe(true);
+
+      const afterInit = await getFeatureFlags(dbA);
+      expect(afterInit.public_projects).toBe(false);
+      expect(afterInit.public_guestbook).toBe(true);
+      expect(await requireFeatureEnabled(dbA, "public_projects")).toEqual({
+        ok: false,
+        code: "FEATURE_DISABLED",
+        status: 503,
+      });
+      expect(await requireFeatureEnabled(dbA, "public_guestbook")).toEqual({ ok: true });
+
+      // 2. Concurrent updates on existing row
+      const [updA, updB] = await Promise.all([
+        saveFeatureFlags({
+          db: dbA,
+          actorUserId: "admin-1",
+          requestId: "req-upd-a",
+          patch: { public_now: false },
+        }),
+        saveFeatureFlags({
+          db: dbB,
+          actorUserId: "admin-1",
+          requestId: "req-upd-b",
+          patch: { public_search: true },
+        }),
+      ]);
+      expect(updA.ok).toBe(true);
+      expect(updB.ok).toBe(true);
+
+      const afterUpdate = await getFeatureFlags(dbB);
+      expect(afterUpdate).toEqual({
+        public_projects: false,
+        public_now: false,
+        public_guestbook: true,
+        public_compiler: false,
+        public_search: true,
+      });
     } finally {
       await Promise.allSettled(clients.map((c) => c.end()));
       await cluster.close();

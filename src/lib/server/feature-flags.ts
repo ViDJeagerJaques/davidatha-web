@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { websiteSettings } from "../../db/schema.ts";
 import { recordSecurityAudit } from "./audit-log.ts";
@@ -81,39 +81,32 @@ export async function saveFeatureFlags(params: {
     }
   }
 
+  const patchPayload: Partial<FeatureFlagsState> = {};
+  for (const [key, value] of entries) {
+    if (isToggleableFeature(key) && typeof value === "boolean") {
+      patchPayload[key] = value;
+    }
+  }
+  const initialPayload: FeatureFlagsState = { ...DEFAULT_FEATURE_FLAGS, ...patchPayload };
+
   try {
     const nextFlags = await params.db.transaction(async (tx) => {
-      const [existing] = await tx
-        .select({ value: websiteSettings.value })
-        .from(websiteSettings)
-        .where(eq(websiteSettings.settingKey, FEATURE_FLAGS_SETTING_KEY))
-        .limit(1);
-
-      const merged: FeatureFlagsState = { ...DEFAULT_FEATURE_FLAGS };
-      const currentStored = existing?.value ?? {};
-      for (const key of TOGGLEABLE_FEATURES) {
-        if (typeof currentStored[key] === "boolean") {
-          merged[key] = currentStored[key];
-        }
-      }
-      for (const [key, value] of entries) {
-        if (isToggleableFeature(key) && typeof value === "boolean") {
-          merged[key] = value;
-        }
-      }
-
       const now = new Date();
-      await tx
+      const [row] = await tx
         .insert(websiteSettings)
         .values({
           settingKey: FEATURE_FLAGS_SETTING_KEY,
-          value: merged,
+          value: initialPayload,
           updatedAt: now,
         })
         .onConflictDoUpdate({
           target: websiteSettings.settingKey,
-          set: { value: merged, updatedAt: now },
-        });
+          set: {
+            value: sql`COALESCE(${websiteSettings.value}, '{}'::jsonb) || ${JSON.stringify(patchPayload)}::jsonb`,
+            updatedAt: now,
+          },
+        })
+        .returning({ value: websiteSettings.value });
 
       await recordSecurityAudit(tx, {
         actorRef: params.actorUserId,
@@ -124,7 +117,14 @@ export async function saveFeatureFlags(params: {
         metadata: { updatedKeys: entries.map(([k]) => k) },
       });
 
-      return merged;
+      const stored = row?.value ?? {};
+      const normalized: FeatureFlagsState = { ...DEFAULT_FEATURE_FLAGS };
+      for (const key of TOGGLEABLE_FEATURES) {
+        if (typeof stored[key] === "boolean") {
+          normalized[key] = stored[key];
+        }
+      }
+      return normalized;
     });
 
     return { ok: true, flags: nextFlags };
