@@ -15,7 +15,13 @@ test("theme choices keep equal dimensions and fixed label positions on desktop a
   const geometry = () => field.locator("label").evaluateAll((labels) => labels.map((label) => {
     const control = label.getBoundingClientRect();
     const text = label.querySelector("span > span")!.getBoundingClientRect();
-    return { width: control.width, height: control.height, labelX: text.x, labelY: text.y, row: control.top, bottom: control.bottom };
+    const icon = label.querySelector("svg")!.getBoundingClientRect();
+    return {
+      width: control.width, height: control.height, labelX: text.x, labelY: text.y, row: control.top, right: control.right,
+      iconX: icon.x, iconY: icon.y, iconWidth: icon.width, iconHeight: icon.height,
+      groupOffset: (icon.left + text.right) / 2 - (control.left + control.right) / 2,
+      verticalOffset: (icon.top + icon.bottom - text.top - text.bottom) / 2,
+    };
   }));
 
   for (const width of [1280, 320]) {
@@ -28,15 +34,23 @@ test("theme choices keep equal dimensions and fixed label positions on desktop a
       expect(choice.height).toBe(before[0].height);
       expect(choice.width).toBeGreaterThanOrEqual(44);
       expect(choice.height).toBeGreaterThanOrEqual(44);
+      expect(choice.iconWidth).toBe(20);
+      expect(choice.iconHeight).toBe(20);
+      expect(choice.labelX).toBeGreaterThan(choice.iconX + choice.iconWidth);
+      expect(Math.abs(choice.groupOffset)).toBeLessThan(1);
+      expect(Math.abs(choice.verticalOffset)).toBeLessThan(1);
     }
     const resetBox = (await reset.boundingBox())!;
     expect(resetBox.height).toBeGreaterThanOrEqual(44);
     expect(resetBox.width).toBeGreaterThanOrEqual(44);
-    if (width === 1280) expect(resetBox.y).toBe(before[0].row);
-    else expect(resetBox.y).toBeGreaterThan(before[0].bottom);
+    expect(resetBox.y + resetBox.height).toBeLessThan(before[0].row);
+    expect(Math.abs(resetBox.x + resetBox.width - before[2].right)).toBeLessThan(1);
     await field.locator("label").filter({ has: page.getByRole("radio", { name: "Dark" }) }).click();
     await expect(darkChoice).toBeChecked();
     expect(await geometry()).toEqual(before);
+    const darkLabel = field.locator("label").filter({ has: page.getByRole("radio", { name: "Dark" }) });
+    await expect(darkLabel.locator("input + span > span")).toHaveCSS("text-decoration-line", "underline");
+    for (const icon of await field.locator("label svg").all()) await expect(icon).toBeVisible();
     expect(await page.locator("html").evaluate((root) => root.scrollWidth)).toBeLessThanOrEqual(width);
   }
 });
@@ -59,6 +73,8 @@ test("System tracks the OS, keyboard selects a theme and reset only removes the 
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(root).toHaveCSS("background-color", dark);
   await expect(root).toHaveCSS("color-scheme", "dark");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Reset tema" })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(system).toBeFocused();
   await expect(page.locator("label").filter({ has: system }).locator("input + span")).toHaveCSS("outline-width", "2px");
