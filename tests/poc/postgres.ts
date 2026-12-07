@@ -57,18 +57,22 @@ export async function disposablePostgres(bin: string) {
     const database = `auth_poc_${environment}`;
     const owner = `${environment}_owner`;
     const runtime = `${environment}_runtime`;
+    const operator = `${environment}_operator`;
     const ownerPassword = password();
     const runtimePassword = password();
+    const operatorPassword = password();
     const admin = client("postgres", "poc_super", adminPassword);
     await admin.connect();
     try {
       // Identifiers are from the fixed union above and passwords are generated hex.
       await admin.query(`CREATE ROLE ${owner} LOGIN PASSWORD '${ownerPassword}'; CREATE ROLE ${runtime} LOGIN PASSWORD '${runtimePassword}'`);
+      await admin.query(`CREATE ROLE ${operator} LOGIN PASSWORD '${operatorPassword}'`);
       await admin.query(`CREATE DATABASE ${database} OWNER ${owner}`);
       await admin.query(`REVOKE CONNECT, TEMPORARY ON DATABASE ${database} FROM PUBLIC; GRANT CONNECT ON DATABASE ${database} TO ${runtime}`);
+      await admin.query(`GRANT CONNECT ON DATABASE ${database} TO ${operator}`);
     } finally { await admin.end(); }
     const login = (db = database) => client(db, runtime, runtimePassword);
-    return { database, owner: client(database, owner, ownerPassword), login, runtime };
+    return { database, owner: client(database, owner, ownerPassword), login, runtime, operator, operatorLogin: () => client(database, operator, operatorPassword) };
   }
   return { close, provision };
 }

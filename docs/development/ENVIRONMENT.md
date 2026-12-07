@@ -5,7 +5,7 @@
 | Project | Personal Digital Ecosystem |
 | Phase | 05 — Development Preparation |
 | Batch | 01 — Development Foundation |
-| Version | v0.1.7 |
+| Version | v0.1.9 |
 | Status | Draft — Pending Development Review |
 | Owner | Project Owner |
 | References | [TECH_STACK](../architecture/TECH_STACK.md), [INFRASTRUCTURE](../architecture/INFRASTRUCTURE.md), [DATABASE](../architecture/DATABASE.md), [AUTHORIZATION](../security/AUTHORIZATION.md), [PRIVACY](../security/PRIVACY.md) |
@@ -70,6 +70,30 @@ Bucket privat; credential scoped ke environment. Browser hanya menerima grant st
 Akses unduhan memeriksa policy konten dan media setiap kali. Signed GET memiliki residual validity hingga expiry; jangan menjanjikan pencabutan seketika. Private proxy/bounded streaming dievaluasi sesuai batas hosting. Tolak ukuran yang tidak dapat diverifikasi. Bersihkan staging setelah periode OD-04 dan grant berakhir; jangan menghapus objek yang masih direferensikan atau dibutuhkan backup.
 
 ## 7. Better Auth
+
+Kebijakan sesi Batch 04B yang disetujui pemilik: sesi tetap berlaku 8 jam sejak diterbitkan tanpa perpanjangan otomatis. Challenge berlaku 5 menit. Operasi sensitif yang mensyaratkan reauthentication harus memeriksa usia bukti faktor terbaru dengan batas 10 menit. PostgreSQL adalah sumber sesi otoritatif dan cookie cache tidak aktif. Trusted-device bypass tidak aktif untuk P0. Sesi password hanya memberi akses ke alur MFA dan logout. FullAdmin memerlukan bukti faktor kedua pada sesi yang sama.
+
+### Implementasi lokal Batch 04B
+
+- `0001_auth_foundation` menambahkan tabel provider `user`, `account`, `session`, dan `verification`. Index singleton membatasi satu administrator dan `session.second_factor_at` menyimpan timestamp verifikasi sesi. `0002_auth_mfa_recovery` menambahkan enrollment `two_factor`, flag provider, dan audit recovery minimum. Migration hanya dijalankan oleh owner secara eksplisit.
+- Handler HTTP menggunakan origin loopback persis, respons `no-store`, daftar operasi yang diizinkan, dan sesi PostgreSQL. Token provider tetap berada di cookie HttpOnly dan tidak dikembalikan lewat JSON. Challenge, sesi password, dan sesi FullAdmin berbeda. Bukti faktor disimpan setelah verifikasi provider dan diikat ke sesi aktual dari cookie yang ditandatangani. Permintaan trusted-device diabaikan dan cookie trusted-device dibuang sebelum provider menerima request.
+- Recovery lokal memakai role operator dengan credential terpisah, konfirmasi interaktif, dan satu transaksi yang mencabut semua sesi, menghapus challenge serta enrollment, dan mencatat identitas operator serta waktu. Enrollment ulang memerlukan password akun yang ada dan TOTP baru. Audit umum dan mekanisme otorisasi CMS tetap mengikuti TASK-013–015.
+- `qrcode-generator` 2.0.4 merender QR secara lokal dengan kode manual sebagai alternatif. Salin kode pemulihan ke tempat offline sebelum meninggalkan layar. UI login memakai identitas teks sementara sampai TASK-060.
+
+| Role lokal | Hak autentikasi yang diuji pada fixture |
+|---|---|
+| Owner migration | Memiliki schema dan tabel serta menjalankan DDL dan grant eksplisit. |
+| Runtime | `USAGE` schema, `SELECT` pada `user`/`account`, `UPDATE` kolom `two_factor_enabled` dan `updated_at` di `user`, `SELECT/INSERT/DELETE` pada `session` dan `UPDATE` kolom `second_factor_at`, DML `verification`, serta `SELECT/INSERT/UPDATE` pada `two_factor`. |
+| Operator | `USAGE`, `SELECT/INSERT` pada `user`/`account`, `UPDATE` kolom `two_factor_enabled` dan `updated_at` di `user`, `SELECT/DELETE` pada `session`/`verification`/`two_factor`, dan `INSERT` ke `auth_recovery_event`. |
+
+Untuk setup akun sintetis di database lokal terisolasi, gunakan urutan berikut. Gunakan credential yang berbeda per role dan environment. Jangan menyalin credential ke terminal, bukti atau laporan.
+
+1. Tentukan environment `development` atau `test` dan verifikasi database target nonproduksi. Tinjau SQL migration baru. Jalankan `pnpm db:migrate development` atau `pnpm db:migrate test` dengan role owner sesudah target disetujui.
+2. Administrator PostgreSQL menyiapkan role LOGIN `davidatha_dev_operator` atau `davidatha_test_operator` dengan password unik melalui prompt psql. Role tidak memiliki hak administratif, DDL, TEMP, membership, atau akses silang. Beri `CONNECT` hanya ke database terkait. Owner memberi grant sesuai tabel di atas. [SQL grant yang diuji](../../tests/poc/auth-test-grants.ts)
+3. Isi `BETTER_AUTH_URL` dengan origin persis, misalnya `http://127.0.0.1:3000`, dan `BETTER_AUTH_SECRET` dengan 32 byte acak dalam 64 karakter hex. Gunakan file `.env.local` atau `.env.test.local` yang diabaikan Git dan origin serta secret berbeda di masing-masing environment. Simpan `DATABASE_OPERATOR_URL` hanya di environment terminal operator untuk command lokal. Launcher web mengosongkan `DATABASE_URL` dan `DATABASE_OPERATOR_URL` sebelum memulai Next.js. URL database mengikuti target loopback dan format yang ada.
+4. Operator menjalankan `node scripts/auth-operator.mjs provision development` atau `node scripts/auth-operator.mjs provision test` dari terminal interaktif. `recover` menggantikan `provision` hanya saat menjalankan recovery lokal yang disetujui. Jangan jalankan terhadap akun asli tanpa persetujuan eksplisit.
+
+Set `TASK010_PG_BIN` ke direktori binary PostgreSQL untuk `pnpm exec vitest run tests/poc/auth-foundation.test.ts tests/poc/auth-mfa.test.ts` dan `pnpm test:e2e`. Uji browser memakai UI Next.js dan handler autentikasi yang sama melalui intersepsi Playwright, dengan database disposable. Pemeriksaan konfigurasi dan grant untuk database pemilik tetap menjadi langkah lokal terpisah.
 
 Gunakan satu administrator per environment, tanpa public registration. Provisioning lokal terkendali; TOTP wajib P0. Sesi parsial tidak memenuhi FullAdmin. Exact origin, cookie HttpOnly/Secure pada HTTPS, host-only, SameSite sesuai alur dan diuji. Development HTTP lokal hanya jika konfigurasi yang terisolasi memang membutuhkannya; jangan membawa kelonggaran ini ke Preview/Production.
 
@@ -223,3 +247,5 @@ Jalankan pnpm db:generate untuk menghasilkan SQL dan review; pnpm db:migrate tes
 | v0.1.5 | 7 Desember 2026 | Catat checkpoint pemeriksaan sumber Better Auth dan gate PoC TASK-010. |
 | v0.1.6 | 7 Desember 2026 | Catat hasil PoC PostgreSQL dan batas konfigurasi Better Auth TASK-010. |
 | v0.1.7 | 7 Desember 2026 | Bedakan penolakan signup oleh kebijakan provider dari kegagalan privilege pada bukti AUTH-04. |
+| v0.1.8 | 7 Desember 2026 | Catat keputusan pemilik mengenai expiry sesi, challenge, freshness dan status MFA per sesi. |
+| v0.1.9 | 7 Desember 2026 | Dokumentasikan migration auth lokal, grant operator/runtime, MFA, recovery, dan cara verifikasi disposable. |
