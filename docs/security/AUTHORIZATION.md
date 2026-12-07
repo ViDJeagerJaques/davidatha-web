@@ -216,6 +216,12 @@ Reconciliation reference: approved OD-01–05 and targeted remediation prompt, 6
 
 FDA-08 P2: preview, penyimpanan draf, apply dan reset Appearance memerlukan FullAdmin server-side. Preview terlindungi dan memakai no-store; konfigurasi publik hanya berisi proyeksi aktif allowlisted. FDA-10 P0: asset picker memakai operasi media existing dan izin target; status Verified diperiksa server. Penempatan picker pada editor tidak memberi hak tambahan. Preferensi UI lokal tidak mengubah policy.
 
+### Keputusan Batch 04C (SEC-03, SEC-04, SEC-05)
+
+- **FR-175 / OP-014 (Approved):** Perubahan password memerlukan `FullAdmin`, `currentPassword` valid, dan `fresh` second-factor (<10 menit). Setelah berhasil: mencabut seluruh sesi (termasuk sesi saat ini), mencabut challenge aktif, membersihkan cookie, mewajibkan login ulang dengan password baru + TOTP, serta mempertahankan enrollment TOTP yang sah secara atomik.
+- **Kebijakan password (`SEC-04`):** Minimum 12 karakter, maksimum 128 karakter (batas UTF-8 256 byte), mengizinkan passphrase/spasi/Unicode, tanpa pemotongan diam-diam atau aturan komposisi berlebih.
+- **Feature disable (`FR-132` / `SEC-05`):** Fondasi `feature_flags` persisten pada `website_settings` dengan enforcement server-side; fitur keamanan inti tidak dapat dinonaktifkan.
+
 ## 14. Revision History
 
 | Version | Date | Change |
@@ -223,3 +229,4 @@ FDA-08 P2: preview, penyimpanan draf, apply dan reset Appearance memerlukan Full
 | v0.1.0 | 2026-12-05 | Initial single-admin authorization model and TOTP P0 proposal |
 | v0.1.1 | 6 Desember 2026 | REV-02/29, OD-03/04/05; targeted reconciliation, no runtime tests. |
 | v0.1.2 | 6 Desember 2026 | Label kebijakan recovery dan batas izin Appearance/picker. |
+| v0.1.3 | 7 Desember 2026 | Batch 04C: catat penyelesaian detail FR-175 (`SEC-03`), kebijakan password (`SEC-04`), dan fondasi `FR-132` (`SEC-05`). |

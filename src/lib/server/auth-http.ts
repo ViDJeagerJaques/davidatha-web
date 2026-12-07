@@ -1,8 +1,12 @@
+import { randomUUID } from "node:crypto";
 import { and, eq, gt, isNotNull, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { session, twoFactor } from "../../db/auth-schema.ts";
+import { recordSecurityAudit } from "./audit-log.ts";
 import { challengeLifetimeSeconds, freshFactorSeconds, type AuthConfig } from "./auth-policy.ts";
 import { runtimeAuth } from "./auth-provider.ts";
+import { resolveClientIdentityBucket } from "./client-identity.ts";
+import { checkRateLimit, consumeRateLimit, resetRateLimit, type RateLimitedOperation } from "./rate-limit.ts";
 
 // Serialize local auth mutations with the operator recovery transaction.
 export const authLock = 4812012;
@@ -24,17 +28,28 @@ export function canonicalAuthRequest(request: Request, origin: string) {
   return new Request(incoming, request);
 }
 
-export async function authRequest(request: Request, db: NodePgDatabase, config: AuthConfig) {
+export async function authRequest(
+  request: Request,
+  db: NodePgDatabase,
+  config: AuthConfig,
+  options: { remoteAddress?: string | null } = {},
+) {
   const url = new URL(request.url);
   if (url.origin !== config.origin || (request.method === "POST" && request.headers.get("origin") !== config.origin)) {
     return respond({ code: "INVALID_ORIGIN" }, 403);
   }
   await db.execute(sql`SELECT pg_advisory_lock(${authLock})`);
-  try { return await dispatch(request, url.pathname, db, config); }
+  try { return await dispatch(request, url.pathname, db, config, options); }
   finally { await db.execute(sql`SELECT pg_advisory_unlock(${authLock})`); }
 }
 
-async function dispatch(request: Request, path: string, db: NodePgDatabase, config: AuthConfig) {
+async function dispatch(
+  request: Request,
+  path: string,
+  db: NodePgDatabase,
+  config: AuthConfig,
+  options: { remoteAddress?: string | null },
+) {
   const provider = runtimeAuth(db, config);
   const headers = new Headers(request.headers);
   headers.set("cookie", withoutTrustedDevice(headers.get("cookie") ?? ""));
@@ -58,6 +73,68 @@ async function dispatch(request: Request, path: string, db: NodePgDatabase, conf
   if (action === "two-factor/enable" && (!current || current.user.twoFactorEnabled)) return respond({ code: "ENROLLMENT_UNAVAILABLE" }, 403);
   if (action.startsWith("two-factor/") && expiredPartial) return respond({ code: "CHALLENGE_EXPIRED" }, 401);
   if (action === "two-factor/verify-backup-code" && current) return respond({ code: "CHALLENGE_REQUIRED" }, 403);
+
+  const requestId = randomUUID();
+  const identityBucket = resolveClientIdentityBucket(request.headers, {
+    remoteAddress: options.remoteAddress,
+    trustedProxyPlatform: process.env.TRUSTED_PROXY_PLATFORM,
+  });
+
+  const rateLimitedResponse = (retryAfterSeconds: number) =>
+    Response.json(
+      { code: "RATE_LIMITED" },
+      { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": String(retryAfterSeconds) } },
+    );
+
+  const failureThrottledMap: Partial<Record<string, { failedOp: RateLimitedOperation; floodOp: RateLimitedOperation }>> = {
+    "sign-in/email": { failedOp: "sign_in", floodOp: "sign_in_flood" },
+    "two-factor/verify-totp": { failedOp: "verify_totp", floodOp: "verify_totp_flood" },
+    "two-factor/verify-backup-code": { failedOp: "verify_backup_code", floodOp: "verify_backup_code_flood" },
+  };
+
+  const pairedPolicy = failureThrottledMap[action];
+  if (pairedPolicy) {
+    const flood = await consumeRateLimit(db, pairedPolicy.floodOp, identityBucket);
+    if (!flood.allowed) {
+      if (flood.status === 503) return respond({ code: "AUTH_UNAVAILABLE" }, 503);
+      await recordSecurityAudit(db, {
+        actorRef: current?.user.id ?? null,
+        action: "rate_limit.exceeded",
+        targetRef: pairedPolicy.floodOp,
+        requestId,
+        outcome: "failure",
+        metadata: { operation: pairedPolicy.floodOp },
+      }).catch(() => {});
+      return rateLimitedResponse(flood.retryAfterSeconds);
+    }
+    const failedCheck = await checkRateLimit(db, pairedPolicy.failedOp, identityBucket);
+    if (!failedCheck.allowed) {
+      if (failedCheck.status === 503) return respond({ code: "AUTH_UNAVAILABLE" }, 503);
+      await recordSecurityAudit(db, {
+        actorRef: current?.user.id ?? null,
+        action: "rate_limit.exceeded",
+        targetRef: pairedPolicy.failedOp,
+        requestId,
+        outcome: "failure",
+        metadata: { operation: pairedPolicy.failedOp },
+      }).catch(() => {});
+      return rateLimitedResponse(failedCheck.retryAfterSeconds);
+    }
+  } else if (action === "two-factor/enable") {
+    const decision = await consumeRateLimit(db, "two_factor_enable", identityBucket);
+    if (!decision.allowed) {
+      if (decision.status === 503) return respond({ code: "AUTH_UNAVAILABLE" }, 503);
+      await recordSecurityAudit(db, {
+        actorRef: current?.user.id ?? null,
+        action: "rate_limit.exceeded",
+        targetRef: "two_factor_enable",
+        requestId,
+        outcome: "failure",
+        metadata: { operation: "two_factor_enable" },
+      }).catch(() => {});
+      return rateLimitedResponse(decision.retryAfterSeconds);
+    }
+  }
   let data: Record<string, unknown>;
   try {
     const body = await request.text();
@@ -83,10 +160,35 @@ async function dispatch(request: Request, path: string, db: NodePgDatabase, conf
     for (const cookie of cookies) output.headers.append("Set-Cookie", cookie);
     return output;
   }
-  if (!response.ok) return withCookies({ code: "AUTH_REQUEST_FAILED" }, response.status);
-  if (action === "sign-in/email") return withCookies({ state: result.twoFactorRedirect ? "challenge" : "enroll" });
-  if (action === "sign-out") return withCookies({ state: "anonymous" });
-  if (action === "two-factor/enable") return withCookies({ state: "confirm", totpURI: result.totpURI, backupCodes: result.backupCodes });
+  if (!response.ok) {
+    if (pairedPolicy) {
+      const failureLimit = await consumeRateLimit(db, pairedPolicy.failedOp, identityBucket);
+      const auditAction =
+        action === "sign-in/email"
+          ? "auth.sign_in"
+          : action === "two-factor/verify-backup-code"
+            ? "auth.verify_backup_code"
+            : "auth.verify_totp";
+      await recordSecurityAudit(db, { action: auditAction, requestId, outcome: "failure", metadata: { status: response.status } }).catch(() => {});
+      if (!failureLimit.allowed && failureLimit.status === 503) return respond({ code: "AUTH_UNAVAILABLE" }, 503);
+    } else if (action === "two-factor/enable") {
+      await recordSecurityAudit(db, { actorRef: current?.user.id ?? null, action: "auth.two_factor_enable", requestId, outcome: "failure" }).catch(() => {});
+    }
+    return withCookies({ code: "AUTH_REQUEST_FAILED" }, response.status);
+  }
+  if (action === "sign-in/email") {
+    await resetRateLimit(db, "sign_in", identityBucket).catch(() => {});
+    await recordSecurityAudit(db, { action: "auth.sign_in", requestId, outcome: "success" }).catch(() => {});
+    return withCookies({ state: result.twoFactorRedirect ? "challenge" : "enroll" });
+  }
+  if (action === "sign-out") {
+    await recordSecurityAudit(db, { actorRef: current?.user.id ?? null, action: "auth.sign_out", requestId, outcome: "success" }).catch(() => {});
+    return withCookies({ state: "anonymous" });
+  }
+  if (action === "two-factor/enable") {
+    await recordSecurityAudit(db, { actorRef: current?.user.id ?? null, action: "auth.two_factor_enable", requestId, outcome: "success" }).catch(() => {});
+    return withCookies({ state: "confirm", totpURI: result.totpURI, backupCodes: result.backupCodes });
+  }
 
   // Enrollment rotates the session. Re-read the newly issued signed cookie from PostgreSQL.
   const verifiedHeaders = new Headers(headers);
@@ -103,8 +205,31 @@ async function dispatch(request: Request, path: string, db: NodePgDatabase, conf
   const [enrollment] = await db.select({ id: twoFactor.id }).from(twoFactor)
     .where(and(eq(twoFactor.userId, verified.user.id), eq(twoFactor.verified, true))).limit(1);
   if (!enrollment) return respond({ code: "AUTH_UNAVAILABLE" }, 503);
-  const updated = await db.update(session).set({ secondFactorAt: new Date() })
-    .where(and(eq(session.id, verified.session.id), eq(session.userId, verified.user.id), gt(session.expiresAt, new Date())))
-    .returning({ id: session.id });
-  return updated.length === 1 ? withCookies({ state: "full" }) : respond({ code: "AUTH_UNAVAILABLE" }, 503);
+  const auditAction = action === "two-factor/verify-backup-code" ? "auth.verify_backup_code" : "auth.verify_totp";
+  try {
+    await db.transaction(async (tx) => {
+      const updated = await tx.update(session).set({ secondFactorAt: new Date() })
+        .where(and(eq(session.id, verified.session.id), eq(session.userId, verified.user.id), gt(session.expiresAt, new Date())))
+        .returning({ id: session.id });
+      if (updated.length !== 1) throw new Error("Session promotion failed");
+      await recordSecurityAudit(tx, {
+        actorRef: verified.user.id,
+        action: auditAction,
+        targetRef: verified.session.id,
+        requestId,
+        outcome: "success",
+      });
+    });
+  } catch {
+    // Compensate on audit/promotion failure: revoke the rotated session and clear auth cookies.
+    await db.delete(session).where(eq(session.id, verified.session.id)).catch(() => {});
+    const failed = respond({ code: "AUTH_UNAVAILABLE" }, 503);
+    const secure = config.origin.startsWith("https://") ? "; Secure" : "";
+    const prefix = `davidatha-${config.environment}`;
+    failed.headers.append("Set-Cookie", `${prefix}.session_token=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${secure}`);
+    failed.headers.append("Set-Cookie", `${prefix}.two_factor=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${secure}`);
+    return failed;
+  }
+  if (pairedPolicy) await resetRateLimit(db, pairedPolicy.failedOp, identityBucket).catch(() => {});
+  return withCookies({ state: "full" });
 }

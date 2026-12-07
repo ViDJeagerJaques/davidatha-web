@@ -1,4 +1,4 @@
-import { boolean, index, integer, pgTable, text, timestamp, unique, uniqueIndex } from "drizzle-orm/pg-core";
+import { bigint, boolean, index, integer, pgTable, text, timestamp, unique, uniqueIndex } from "drizzle-orm/pg-core";
 
 import { sql } from "drizzle-orm";
 const date = (name: string) => timestamp(name, { withTimezone: true });
@@ -37,4 +37,11 @@ export const authRecoveryEvent = pgTable("auth_recovery_event", {
   occurredAt: date("occurred_at").notNull().defaultNow(),
 });
 
-export const authSchema = { user, session, account, verification, twoFactor };
+export const rateLimit = pgTable("rate_limit", {
+  id: text().primaryKey(),
+  key: text().notNull().unique(),
+  count: integer().notNull(),
+  lastRequest: bigint("last_request", { mode: "number" }).notNull(),
+});
+
+export const authSchema = { user, session, account, verification, twoFactor, rateLimit };
