@@ -13,6 +13,17 @@ function withoutTrustedDevice(cookie: string) {
 
 const respond = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
+export function canonicalAuthRequest(request: Request, origin: string) {
+  const canonical = new URL(origin);
+  const incoming = new URL(request.url);
+  // Next.js can expose localhost in request.url even with a 127.0.0.1 listener.
+  if (request.headers.get("host") !== canonical.host || incoming.protocol !== canonical.protocol) return null;
+  if (incoming.origin === canonical.origin) return request;
+  if (incoming.hostname !== "localhost" || incoming.port !== canonical.port) return null;
+  incoming.host = canonical.host;
+  return new Request(incoming, request);
+}
+
 export async function authRequest(request: Request, db: NodePgDatabase, config: AuthConfig) {
   const url = new URL(request.url);
   if (url.origin !== config.origin || (request.method === "POST" && request.headers.get("origin") !== config.origin)) {

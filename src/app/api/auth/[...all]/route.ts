@@ -1,6 +1,6 @@
 import { connectDatabase } from "@/db/connection";
 import { authEnvironment } from "@/lib/server/auth-policy";
-import { authRequest } from "@/lib/server/auth-http";
+import { authRequest, canonicalAuthRequest } from "@/lib/server/auth-http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -8,8 +8,10 @@ export const dynamic = "force-dynamic";
 async function handle(request: Request) {
   try {
     const config = authEnvironment(process.env);
+    const canonical = canonicalAuthRequest(request, config.origin);
+    if (!canonical) return Response.json({ code: "INVALID_ORIGIN" }, { status: 403, headers: { "Cache-Control": "no-store" } });
     const connection = await connectDatabase();
-    try { return await authRequest(request, connection.db, config); }
+    try { return await authRequest(canonical, connection.db, config); }
     finally { await connection.close(); }
   } catch {
     return Response.json({ code: "AUTH_UNAVAILABLE" }, { status: 503, headers: { "Cache-Control": "no-store" } });
