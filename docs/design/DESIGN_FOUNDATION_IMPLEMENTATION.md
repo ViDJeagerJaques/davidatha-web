@@ -5,6 +5,7 @@
 | v0.1.0 | 8 Desember 2026 | Implementasi TASK-059 dan checkpoint aset TASK-060 |
 | v0.1.1 | 8 Desember 2026 | Rapikan ukuran, ritme, dan reflow kontrol berdasarkan review visual pemilik |
 | v0.1.2 | 8 Desember 2026 | Sejajarkan ikon tema dengan label dan pindahkan Reset ke header kontrol |
+| v0.1.3 | 8 Desember 2026 | Rekonstruksi monogram dan siapkan kandidat favicon untuk review visual |
 
 Sumber visual adalah [DESIGN_SYSTEM](DESIGN_SYSTEM.md) §11 dan sumber perilaku adalah [UI_UX](UI_UX.md). Implementasi mengikuti FR-049/199/200 dan bukti QA-021–023. Token FDA-09 dipetakan melalui CSS custom properties dan alias Tailwind. Warna diwariskan di halaman awal, login, dan pengaturan akun. Judul editorial memakai Instrument Serif. Judul fungsional dan form memakai Geist, serta metadata dan kode memakai Geist Mono.
 
@@ -46,6 +47,15 @@ Perhitungan kontras sRGB dari token yang dipakai menghasilkan rasio berikut. Has
 
 Theme Switcher memakai tiga kolom Grid dengan lebar setara. Ikon Sun, Moon, dan Monitor berukuran 20 px dan selalu tampil di samping label. Garis bawah menandai pilihan aktif tanpa mengubah ukuran atau posisi kontrol. Reset rata kanan di baris judul dan menjadi target Tab sebelum grup radio. Ukuran minimum 44 px dan radius 6 px berasal dari token kontrol Design System. Login dan pengaturan akun memakai ukuran minimum serta ritme panel dan form bersama. Regression test memeriksa dimensi pilihan, alignment ikon dan label, posisi label saat pilihan berubah, target Reset, dan overflow pada viewport 320 px dan 1280 px.
 
-## TASK-060 — Blocked
+## TASK-060 — Menunggu review visual
 
-Referensi asli `image(20261206-044525).webp` berukuran 150 × 150 px disebut di Design System. File tersebut atau sumber asli berizin yang setara belum tersedia di checkout. Tracing, overlay visual, varian light/dark, uji 16/24/28/32 px, dan favicon menunggu aset serta persetujuan visual pemilik (FR-202/AC-202, QA-025). Identitas teks existing tetap dipakai untuk login.
+Pemilik menyerahkan WebP 150 × 150 px di `docs/design/references/monogram/image.webp` sebagai sumber tracing. SHA-256 sumber adalah `c20603107a9ba64f55f8722350bbd28b3cb157f10951cf88ad48f43766283919`. Raster disimpan lokal. Hak modifikasi dan distribusi untuk repository publik serta penggunaan produksi perlu dicatat sebelum publikasi.
+
+Tiga bagian monogram dijiplak manual dengan path SVG. Varian [Warm Ivory](../../src/assets/brand/monogram-warm-ivory.svg) memakai cobalt dan varian [Midnight Cobalt](../../src/assets/brand/monogram-midnight-cobalt.svg) memakai ivory. Kedua varian berbagi geometri dan kanvas 150 × 150. Celah dan lubang di bagian bawah tetap transparan. [Kandidat favicon](../../src/assets/brand/favicon.svg) memakai path yang sama, dengan margin kanvas lebih rapat dan warna yang mengikuti preferensi terang atau gelap browser. Integrasi favicon dan penggantian identitas teks menunggu approval.
+
+| Bukti QA-025 | Hasil |
+|---|---|
+| Overlay pada ukuran sumber | Tumpang tindih siluet 97,19% berdasarkan rasio irisan terhadap gabungan area. Raster diukur dari selisih biru dan merah di atas 95, SVG dari alfa minimal 128. Angka ini mendampingi review visual pemilik. |
+| Varian tema | Dirender di Chromium pada 16, 24, 28 dan 32 px di atas warna kanvas masing-masing. Detail celah yang kurang dari satu piksel mengandalkan antialiasing pada 16 px. |
+| Favicon | Dirender di atas simulasi tab terang dan gelap pada 16, 32 dan 48 px. Ukuran berkas 612 byte, di bawah anggaran 6 KiB. |
+| Hak dan persetujuan | Menunggu pencatatan hak serta persetujuan visual pemilik sesuai FR-202/AC-202. |
