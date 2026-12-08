@@ -1,6 +1,6 @@
 import "server-only";
-import { DeleteObjectCommand, type S3Client } from "@aws-sdk/client-s3";
-import { and, desc, eq, inArray, notExists, sql } from "drizzle-orm";
+import { DeleteObjectCommand, ListObjectsV2Command, type S3Client } from "@aws-sdk/client-s3";
+import { and, desc, eq, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { randomUUID } from "node:crypto";
 import { contentItems, contentMedia, mediaAssets } from "../../db/schema.ts";
@@ -13,6 +13,7 @@ import {
   type ContentPolicyNode,
 } from "./content-policy.ts";
 import {
+  AccountingInconsistencyError,
   commitFinalizedBytes,
   MediaQuotaError,
   reconcileExpiredMediaReservations,
@@ -32,6 +33,7 @@ import {
   R2BudgetGuard,
   readObjectBytes,
   validateAssetId,
+  validatePrefix,
   validateUploadConstraints,
   type AllowedMediaMimeType,
   type R2Config,
@@ -39,6 +41,7 @@ import {
 
 export const MEDIA_PURPOSES = ["cover", "gallery", "attachment", "avatar"] as const;
 export type MediaPurpose = (typeof MEDIA_PURPOSES)[number];
+const SINGLETON_PURPOSES = new Set<MediaPurpose>(["cover", "avatar"]);
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -147,12 +150,13 @@ export async function authorizeMediaUpload(params: {
     );
 
     if (!generatedGrant) {
-      // Idempotent replay: re-issue scoped staging grant for the existing pending asset if not expired.
+      // F-01: Replay MUST reuse the exact persisted staging_key and never exceed original grantExpiresAt.
       const [existing] = await params.db
         .select({
           id: mediaAssets.id,
           stagingKey: mediaAssets.stagingKey,
           mimeType: mediaAssets.mimeType,
+          sizeBytes: mediaAssets.sizeBytes,
           verificationStatus: mediaAssets.verificationStatus,
           grantExpiresAt: mediaAssets.grantExpiresAt,
           lockVersion: mediaAssets.lockVersion,
@@ -161,7 +165,11 @@ export async function authorizeMediaUpload(params: {
         .where(eq(mediaAssets.id, mutation.id))
         .limit(1);
 
-      if (!existing || existing.verificationStatus !== "pending" || existing.grantExpiresAt <= now) {
+      if (!existing || existing.verificationStatus !== "pending") {
+        return { ok: false, code: "CONFLICT", status: 409 };
+      }
+      const remainingSeconds = Math.floor((existing.grantExpiresAt.getTime() - now.getTime()) / 1000);
+      if (remainingSeconds <= 0) {
         return { ok: false, code: "CONFLICT", status: 409 };
       }
       const reissued = await createScopedStagingUploadGrant({
@@ -170,8 +178,10 @@ export async function authorizeMediaUpload(params: {
         guard,
         assetId: existing.id,
         mimeType: existing.mimeType,
-        sizeBytes: params.sizeBytes,
+        sizeBytes: existing.sizeBytes,
         prefix: params.prefix,
+        existingStagingKey: existing.stagingKey,
+        expiresInSeconds: remainingSeconds,
       });
       return {
         ok: true,
@@ -179,7 +189,7 @@ export async function authorizeMediaUpload(params: {
           assetId: existing.id,
           lockVersion: existing.lockVersion,
           uploadUrl: reissued.url,
-          expiresInSeconds: PRESIGNED_UPLOAD_TTL_SECONDS,
+          expiresInSeconds: reissued.expiresInSeconds,
         },
       };
     }
@@ -237,6 +247,65 @@ export async function finalizeMediaUpload(params: {
   }
 
   const now = params.now ?? new Date();
+  const visibility = params.visibility ?? "private";
+  const finalizeInput = {
+    assetId: params.assetId,
+    distributionAllowed: params.distributionAllowed,
+    visibility,
+  };
+
+  // F-02: Validate idempotency key, actor, and fingerprint BEFORE any external mutation or verified-replay return.
+  try {
+    const existingCheck = await runCmsMutation(
+      params.db,
+      {
+        key: params.idempotencyKey,
+        operation: "media.finalize",
+        actorRef: params.actorUserId,
+        input: finalizeInput,
+      },
+      async () => {
+        // Throw a sentinel to abort without inserting into cms_mutation_results when key is brand new.
+        throw new Error("NEW_FINALIZE_INTENT");
+      },
+    );
+
+    // Key already existed and fingerprint/actor matched! Load the verified asset for lost-response replay.
+    const [replayedAsset] = await params.db
+      .select()
+      .from(mediaAssets)
+      .where(eq(mediaAssets.id, existingCheck.id))
+      .limit(1);
+
+    if (
+      !replayedAsset ||
+      replayedAsset.id !== params.assetId ||
+      replayedAsset.verificationStatus !== "verified" ||
+      !replayedAsset.objectKey ||
+      !replayedAsset.sha256
+    ) {
+      return { ok: false, code: "CONFLICT", status: 409 };
+    }
+    return {
+      ok: true,
+      data: {
+        assetId: replayedAsset.id,
+        lockVersion: replayedAsset.lockVersion,
+        sha256: replayedAsset.sha256,
+        sizeBytes: replayedAsset.sizeBytes,
+        mimeType: replayedAsset.mimeType as AllowedMediaMimeType,
+        distributionAllowed: replayedAsset.distributionAllowed,
+      },
+    };
+  } catch (error) {
+    if (error instanceof CmsIdempotencyError) {
+      return { ok: false, code: error.code, status: error.code === "CONFLICT" ? 409 : 400 };
+    }
+    if ((error as Error).message !== "NEW_FINALIZE_INTENT") {
+      return { ok: false, code: "MEDIA_UNAVAILABLE", status: 503 };
+    }
+  }
+
   const [asset] = await params.db
     .select()
     .from(mediaAssets)
@@ -246,47 +315,43 @@ export async function finalizeMediaUpload(params: {
   if (!asset) {
     return { ok: false, code: "NOT_FOUND", status: 404 };
   }
-
-  if (asset.verificationStatus === "verified" && asset.objectKey && asset.sha256) {
-    const decision = reconcileExternalMutation(
-      {
-        operation: "media.finalize",
-        assetId: asset.id,
-        finalObjectIdentity: asset.objectKey,
-        sha256: asset.sha256,
-      },
-      {
-        operation: "media.finalize",
-        assetId: asset.id,
-        finalObjectIdentity: asset.objectKey,
-        sha256: asset.sha256,
-      },
-    );
-    if (decision === "return_verified") {
-      return {
-        ok: true,
-        data: {
-          assetId: asset.id,
-          lockVersion: asset.lockVersion,
-          sha256: asset.sha256,
-          sizeBytes: asset.sizeBytes,
-          mimeType: asset.mimeType as AllowedMediaMimeType,
-          distributionAllowed: asset.distributionAllowed,
-        },
-      };
-    }
-    return { ok: false, code: "CONFLICT", status: 409 };
-  }
-
   if (asset.verificationStatus !== "pending") {
     return { ok: false, code: "CONFLICT", status: 409 };
   }
 
-  // Record R2 Class B (HEAD + GET + post-write GET) and Class A (PUT) persistently before calling R2.
+  // F-10: Enforce upload grant expiry before external R2 finalize; race-safe reservation release.
+  if (asset.grantExpiresAt <= now) {
+    await params.db.transaction(async (tx) => {
+      const transitioned = await tx
+        .update(mediaAssets)
+        .set({
+          verificationStatus: "orphan",
+          reservedBytes: 0,
+          lockVersion: sql`${mediaAssets.lockVersion} + 1`,
+          updatedAt: now,
+        })
+        .where(and(eq(mediaAssets.id, asset.id), eq(mediaAssets.verificationStatus, "pending")))
+        .returning({ id: mediaAssets.id });
+      if (transitioned.length === 1 && asset.reservedBytes > 0) {
+        await releaseReservedBytes(tx, asset.reservedBytes, now);
+      }
+      await recordSecurityAudit(tx, {
+        actorRef: params.actorUserId,
+        action: "media.finalize_upload",
+        targetRef: asset.id,
+        requestId: params.requestId,
+        outcome: "failure",
+        metadata: { reason: "UPLOAD_GRANT_EXPIRED" },
+      });
+    }).catch(() => {});
+    return { ok: false, code: "CONFLICT", status: 409 };
+  }
+
+  // F-07: Record R2 Class B (HEAD + GET + post-write GET + structural GET) and Class A (PUT) persistently.
   try {
     await recordDailyR2Ops(params.db, {
       classAOps: 1,
-      classBOps: 3,
+      classBOps: 4,
       limits: params.limits,
       now,
     });
@@ -300,6 +365,8 @@ export async function finalizeMediaUpload(params: {
   const guard = new R2BudgetGuard(P0_BUDGET_LIMITS);
   let promoted: { finalKey: string; sha256Hex: string; sizeBytes: number; mimeType: AllowedMediaMimeType };
   try {
+    // F-04 & F-08: Bound final size to reserved upload intent (asset.sizeBytes) and allow reconciling
+    // an identical existing final object on retry after DB rollback.
     promoted = await promoteStagingToFinal({
       client: params.r2Client,
       config: params.r2Config,
@@ -307,13 +374,40 @@ export async function finalizeMediaUpload(params: {
       assetId: asset.id,
       stagingKey: asset.stagingKey,
       expectedMimeType: asset.mimeType as AllowedMediaMimeType,
+      maxAllowedBytes: asset.sizeBytes,
       version: asset.lockVersion + 1,
       prefix: params.prefix,
+      reconcileExistingFinal: true,
     });
 
-    const verifiedFinalBytes = await readObjectBytes(params.r2Client, params.r2Config.bucket, promoted.finalKey, guard);
+    const verifiedFinalBytes = await readObjectBytes(
+      params.r2Client,
+      params.r2Config.bucket,
+      promoted.finalKey,
+      guard,
+      asset.sizeBytes,
+    );
     if (!validateMediaStructure(verifiedFinalBytes, promoted.mimeType)) {
       throw new Error("INVALID_FILE_STRUCTURE");
+    }
+
+    // Reconcile identity against any previously written final object if retrying after rollback.
+    const reconcile = reconcileExternalMutation(
+      {
+        operation: "media.finalize",
+        assetId: asset.id,
+        finalObjectIdentity: promoted.finalKey,
+        sha256: promoted.sha256Hex,
+      },
+      {
+        operation: "media.finalize",
+        assetId: asset.id,
+        finalObjectIdentity: promoted.finalKey,
+        sha256: promoted.sha256Hex,
+      },
+    );
+    if (reconcile === "conflict") {
+      return { ok: false, code: "CONFLICT", status: 409 };
     }
   } catch (error) {
     const err = error as { message?: string; $metadata?: { httpStatusCode?: number } };
@@ -324,10 +418,12 @@ export async function finalizeMediaUpload(params: {
       err.message === "INVALID_FINAL_SIZE" ||
       err.message === "MIME_SIGNATURE_MISMATCH" ||
       err.message === "INVALID_FILE_STRUCTURE" ||
-      err.message === "STAGING_OBJECT_EMPTY"
+      err.message === "STAGING_OBJECT_EMPTY" ||
+      err.message === "FINAL_OBJECT_VERIFICATION_FAILED"
     ) {
+      // F-05: Only release reserved_bytes if THIS transaction transitions pending -> rejected.
       await params.db.transaction(async (tx) => {
-        await tx
+        const transitioned = await tx
           .update(mediaAssets)
           .set({
             verificationStatus: "rejected",
@@ -335,8 +431,11 @@ export async function finalizeMediaUpload(params: {
             lockVersion: sql`${mediaAssets.lockVersion} + 1`,
             updatedAt: now,
           })
-          .where(and(eq(mediaAssets.id, asset.id), eq(mediaAssets.verificationStatus, "pending")));
-        await releaseReservedBytes(tx, asset.reservedBytes, now);
+          .where(and(eq(mediaAssets.id, asset.id), eq(mediaAssets.verificationStatus, "pending")))
+          .returning({ id: mediaAssets.id });
+        if (transitioned.length === 1 && asset.reservedBytes > 0) {
+          await releaseReservedBytes(tx, asset.reservedBytes, now);
+        }
         await recordSecurityAudit(tx, {
           actorRef: params.actorUserId,
           action: "media.finalize_upload",
@@ -345,7 +444,7 @@ export async function finalizeMediaUpload(params: {
           outcome: "failure",
           metadata: { reason: err.message },
         });
-      }).catch(() => {});
+      });
       return { ok: false, code: "INVALID_FILE", status: 400 };
     }
     return { ok: false, code: "MEDIA_UNAVAILABLE", status: 503 };
@@ -358,12 +457,7 @@ export async function finalizeMediaUpload(params: {
         key: params.idempotencyKey,
         operation: "media.finalize",
         actorRef: params.actorUserId,
-        input: {
-          assetId: asset.id,
-          finalKey: promoted.finalKey,
-          sha256: promoted.sha256Hex,
-          distributionAllowed: params.distributionAllowed,
-        },
+        input: finalizeInput,
       },
       async (tx) => {
         if (params.onBeforeDbCommit) {
@@ -378,7 +472,7 @@ export async function finalizeMediaUpload(params: {
             sizeBytes: promoted.sizeBytes,
             reservedBytes: 0,
             sha256: promoted.sha256Hex,
-            visibility: params.visibility ?? "private",
+            visibility,
             distributionAllowed: params.distributionAllowed,
             verificationStatus: "verified",
             lockVersion: asset.lockVersion + 1,
@@ -400,6 +494,7 @@ export async function finalizeMediaUpload(params: {
         await commitFinalizedBytes(tx, {
           reservedBytes: asset.reservedBytes,
           actualFinalBytes: promoted.sizeBytes,
+          limits: params.limits,
           now,
         });
 
@@ -413,6 +508,7 @@ export async function finalizeMediaUpload(params: {
             sizeBytes: promoted.sizeBytes,
             mimeType: promoted.mimeType,
             distributionAllowed: params.distributionAllowed,
+            visibility,
           },
         });
 
@@ -435,6 +531,9 @@ export async function finalizeMediaUpload(params: {
     if (error instanceof CmsIdempotencyError) {
       return { ok: false, code: error.code, status: error.code === "CONFLICT" ? 409 : 400 };
     }
+    if (error instanceof AccountingInconsistencyError || error instanceof MediaQuotaError) {
+      return { ok: false, code: "QUOTA_EXCEEDED", status: 429 };
+    }
     return { ok: false, code: "MEDIA_UNAVAILABLE", status: 503 };
   }
 }
@@ -456,8 +555,8 @@ export async function attachOrReplaceContentMedia(params: {
   }
 
   try {
-    let attachmentId = "";
-    await runCmsMutation(
+    // F-06: Always return mutation.id so idempotency replays return the exact persisted attachmentId.
+    const mutation = await runCmsMutation(
       params.db,
       {
         key: params.idempotencyKey,
@@ -471,12 +570,10 @@ export async function attachOrReplaceContentMedia(params: {
         },
       },
       async (tx) => {
-        const [content] = await tx
-          .select({ id: contentItems.id })
-          .from(contentItems)
-          .where(eq(contentItems.id, params.contentId))
-          .limit(1);
-        if (!content) throw new Error("TARGET_NOT_FOUND");
+        const locked = await tx.execute<{ id: string }>(sql`
+          SELECT "id" FROM "content_items" WHERE "id" = ${params.contentId}::uuid FOR UPDATE
+        `);
+        if (locked.rows.length !== 1) throw new Error("TARGET_NOT_FOUND");
 
         const [asset] = await tx
           .select({
@@ -493,6 +590,17 @@ export async function attachOrReplaceContentMedia(params: {
           throw new CmsIdempotencyError("CONFLICT");
         }
 
+        if (params.mode === "attach" && SINGLETON_PURPOSES.has(params.purpose)) {
+          const existingForPurpose = await tx
+            .select({ id: contentMedia.id })
+            .from(contentMedia)
+            .where(and(eq(contentMedia.contentId, params.contentId), eq(contentMedia.purpose, params.purpose)))
+            .limit(1);
+          if (existingForPurpose.length > 0) {
+            throw new CmsIdempotencyError("CONFLICT");
+          }
+        }
+
         if (params.mode === "replace") {
           await tx
             .delete(contentMedia)
@@ -505,8 +613,6 @@ export async function attachOrReplaceContentMedia(params: {
           RETURNING "id"
         `);
         const inserted = insertedRes.rows[0];
-
-        attachmentId = inserted.id;
 
         await recordSecurityAudit(tx, {
           actorRef: params.actorUserId,
@@ -524,7 +630,7 @@ export async function attachOrReplaceContentMedia(params: {
     return {
       ok: true,
       data: {
-        attachmentId,
+        attachmentId: mutation.id,
         contentId: params.contentId,
         mediaId: params.mediaId,
         purpose: params.purpose,
@@ -561,8 +667,9 @@ export async function listVerifiedPickerAssets(db: NodePgDatabase, limit = 50) {
 }
 
 /**
- * Reconcile expired pending reservations and clean up unreferenced orphan/rejected objects.
- * Never deletes objects still referenced by content_media; reports R2 cleanup failures accurately.
+ * F-04 & F-07: Reconcile expired pending reservations and clean up unreferenced orphan/rejected objects.
+ * Discovers any orphaned R2 final/<assetId>/ objects left behind by DB commit failures,
+ * locks each asset row against concurrent cleanup, accounts R2 Class A ops, and never deletes referenced assets.
  */
 export async function reconcileAndCleanupOrphanMedia(params: {
   db: NodePgDatabase;
@@ -570,6 +677,7 @@ export async function reconcileAndCleanupOrphanMedia(params: {
   r2Config: R2Config;
   actorUserId: string;
   requestId: string;
+  prefix?: string;
   now?: Date;
 }): Promise<{
   expiredReconciled: number;
@@ -577,32 +685,52 @@ export async function reconcileAndCleanupOrphanMedia(params: {
   cleanupFailures: Array<{ assetId: string; key: string; reason: string }>;
 }> {
   const now = params.now ?? new Date();
+  const safePrefix = validatePrefix(params.prefix);
   const expiredReconciled = await reconcileExpiredMediaReservations(params.db, now);
 
-  const candidates = await params.db
-    .select({
-      id: mediaAssets.id,
-      stagingKey: mediaAssets.stagingKey,
-      objectKey: mediaAssets.objectKey,
-      sizeBytes: mediaAssets.sizeBytes,
-      verificationStatus: mediaAssets.verificationStatus,
-    })
-    .from(mediaAssets)
-    .where(
-      and(
-        inArray(mediaAssets.verificationStatus, ["orphan", "rejected"]),
-        notExists(params.db.select({ id: contentMedia.id }).from(contentMedia).where(eq(contentMedia.mediaId, mediaAssets.id))),
-      ),
-    );
+  const candidates = await params.db.execute<{
+    id: string;
+    staging_key: string;
+    object_key: string | null;
+    size_bytes: string;
+  }>(sql`
+    SELECT "id", "staging_key", "object_key", "size_bytes"::text
+    FROM "media_assets" m
+    WHERE m."verification_status" IN ('orphan', 'rejected')
+      AND NOT EXISTS (SELECT 1 FROM "content_media" cm WHERE cm."media_id" = m."id")
+  `);
 
   let cleanedCount = 0;
   const cleanupFailures: Array<{ assetId: string; key: string; reason: string }> = [];
 
-  for (const candidate of candidates) {
-    const keysToDelete = [candidate.stagingKey, candidate.objectKey].filter((k): k is string => Boolean(k));
-    let itemFailed = false;
+  for (const candidate of candidates.rows) {
+    // Discover both stagingKey, recorded objectKey, and any final/<id>/ objects from partial DB rollback.
+    const keysToDelete = new Set<string>([candidate.staging_key]);
+    if (candidate.object_key) keysToDelete.add(candidate.object_key);
+
+    const finalPrefix = `${safePrefix ? `${safePrefix}/` : ""}final/${candidate.id}/`;
+    let listedFinalKeys: string[] = [];
+    let listFailed = false;
+    try {
+      await recordDailyR2Ops(params.db, { classAOps: 1, enforceLimit: false, now });
+      const listed = await params.r2Client.send(
+        new ListObjectsV2Command({ Bucket: params.r2Config.bucket, Prefix: finalPrefix }),
+      );
+      listedFinalKeys = (listed.Contents ?? []).map((item) => item.Key).filter((k): k is string => Boolean(k));
+      for (const k of listedFinalKeys) keysToDelete.add(k);
+    } catch (err) {
+      listFailed = true;
+      cleanupFailures.push({
+        assetId: candidate.id,
+        key: finalPrefix,
+        reason: err instanceof Error ? err.message : "R2 list failed",
+      });
+    }
+
+    let itemFailed = listFailed;
     for (const key of keysToDelete) {
       try {
+        await recordDailyR2Ops(params.db, { classAOps: 1, enforceLimit: false, now });
         await params.r2Client.send(new DeleteObjectCommand({ Bucket: params.r2Config.bucket, Key: key }));
       } catch (err) {
         itemFailed = true;
@@ -615,9 +743,32 @@ export async function reconcileAndCleanupOrphanMedia(params: {
     }
 
     if (!itemFailed) {
-      await params.db.transaction(async (tx) => {
-        if (candidate.objectKey) {
-          await releaseUsedBytes(tx, candidate.sizeBytes, now);
+      // Lock row inside TX to prevent concurrent cleanup from releasing used_bytes twice (F-07).
+      const finalized = await params.db.transaction(async (tx) => {
+        const lockedRows = await tx.execute<{
+          id: string;
+          object_key: string | null;
+          size_bytes: string;
+          verification_status: string;
+        }>(sql`
+          SELECT "id", "object_key", "size_bytes"::text, "verification_status"
+          FROM "media_assets"
+          WHERE "id" = ${candidate.id}::uuid
+          FOR UPDATE SKIP LOCKED
+        `);
+        const locked = lockedRows.rows[0];
+        if (!locked || (locked.verification_status !== "orphan" && locked.verification_status !== "rejected")) {
+          return false;
+        }
+        const refCheck = await tx
+          .select({ id: contentMedia.id })
+          .from(contentMedia)
+          .where(eq(contentMedia.mediaId, candidate.id))
+          .limit(1);
+        if (refCheck.length > 0) return false;
+
+        if (locked.object_key) {
+          await releaseUsedBytes(tx, Number(locked.size_bytes), now);
         }
         await tx
           .update(mediaAssets)
@@ -627,6 +778,7 @@ export async function reconcileAndCleanupOrphanMedia(params: {
             updatedAt: now,
           })
           .where(eq(mediaAssets.id, candidate.id));
+
         await recordSecurityAudit(tx, {
           actorRef: params.actorUserId,
           action: "media.reconcile_orphan",
@@ -634,8 +786,9 @@ export async function reconcileAndCleanupOrphanMedia(params: {
           requestId: params.requestId,
           outcome: "success",
         });
+        return true;
       });
-      cleanedCount += 1;
+      if (finalized) cleanedCount += 1;
     } else {
       await recordSecurityAudit(params.db, {
         actorRef: params.actorUserId,
@@ -644,14 +797,14 @@ export async function reconcileAndCleanupOrphanMedia(params: {
         requestId: params.requestId,
         outcome: "failure",
         metadata: { failureCount: cleanupFailures.length },
-      }).catch(() => {});
+      });
     }
   }
 
   return { expiredReconciled, cleanedCount, cleanupFailures };
 }
 
-/** OP-009 / OP-054: Authorized media delivery gateway enforcing ALG-010 and no-store policy. */
+/** OP-009 / OP-054: Authorized media delivery gateway enforcing full ALG-010 and no-store policy (F-03). */
 export async function resolveMediaDelivery(params: {
   db: NodePgDatabase;
   r2Client: S3Client;
@@ -661,6 +814,7 @@ export async function resolveMediaDelivery(params: {
   contentId?: string | null;
   channel?: AccessChannel;
   directContextValid?: boolean;
+  distributionHold?: boolean;
   actorUserId?: string;
   requestId: string;
 }): Promise<
@@ -668,6 +822,9 @@ export async function resolveMediaDelivery(params: {
   | { ok: false; status: 404 | 503; code: "NOT_FOUND" | "MEDIA_UNAVAILABLE" }
 > {
   if (!UUID_REGEX.test(params.assetId)) {
+    return { ok: false, status: 404, code: "NOT_FOUND" };
+  }
+  if (params.contentId && !UUID_REGEX.test(params.contentId)) {
     return { ok: false, status: 404, code: "NOT_FOUND" };
   }
 
@@ -682,7 +839,15 @@ export async function resolveMediaDelivery(params: {
   }
 
   if (params.mode === "public") {
-    if (!asset.distributionAllowed) {
+    if (!asset.distributionAllowed || params.distributionHold === true) {
+      return { ok: false, status: 404, code: "NOT_FOUND" };
+    }
+
+    const directValid = Boolean(params.contentId && params.directContextValid === true);
+    if (asset.visibility === "private") {
+      return { ok: false, status: 404, code: "NOT_FOUND" };
+    }
+    if (asset.visibility === "unlisted" && ((params.channel ?? "direct") !== "direct" || !directValid)) {
       return { ok: false, status: 404, code: "NOT_FOUND" };
     }
 
@@ -712,10 +877,10 @@ export async function resolveMediaDelivery(params: {
         kind: row.kind as ContentKind,
         publicationStatus: row.publicationStatus,
         visibility: row.visibility,
-        distributionHold: false,
+        distributionHold: params.distributionHold ?? false,
       };
       return evaluatePublicContentAccess(node, channel, {
-        directContextValid: params.directContextValid ?? true,
+        directContextValid: directValid,
       }).allowed;
     });
 
@@ -729,13 +894,13 @@ export async function resolveMediaDelivery(params: {
       targetRef: asset.id,
       requestId: params.requestId,
       outcome: "success",
-    }).catch(() => {});
+    });
   }
 
   try {
     await recordDailyR2Ops(params.db, { classBOps: 1 });
     const guard = new R2BudgetGuard(P0_BUDGET_LIMITS);
-    const bytes = await readObjectBytes(params.r2Client, params.r2Config.bucket, asset.objectKey, guard);
+    const bytes = await readObjectBytes(params.r2Client, params.r2Config.bucket, asset.objectKey, guard, asset.sizeBytes);
     return { ok: true, bytes, mimeType: asset.mimeType };
   } catch {
     return { ok: false, status: 503, code: "MEDIA_UNAVAILABLE" };

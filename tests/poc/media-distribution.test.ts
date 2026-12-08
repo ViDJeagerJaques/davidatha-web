@@ -478,6 +478,7 @@ describe.skipIf(!pgBin || !r2Config)("TASK-020 media upload, persistent quota, a
         r2Config: r2Config!,
         actorUserId: "admin",
         requestId: "req-cleanup",
+        prefix: runPrefix,
         now: future,
       });
       expect(cleanup.cleanedCount).toBeGreaterThanOrEqual(2);

@@ -290,3 +290,4 @@ Jalankan pnpm db:generate untuk menghasilkan SQL dan review; pnpm db:migrate tes
 | v0.1.12 | 8 Desember 2026 | TASK-019: dokumentasikan hasil PoC Cloudflare R2 nonproduksi (`davidatha-dev`), `@aws-sdk/client-s3` `3.1185.0`, batas kuota/TTL, dan bukti `REV-18/19/27`. |
 | v0.1.13 | 8 Desember 2026 | TASK-019 remediasi (`F-01`–`F-06`): bounded streaming, post-write final verification, batasan `R2BudgetGuard`, cleanup terverifikasi, dan gate `TASK-020`. |
 | v0.1.14 | 8 Desember 2026 | TASK-020: dokumentasikan migration `0006`, `media-runtime-grants.sql`, kuota persisten, validasi struktural, dan residual gate produksi. |
+| v0.1.15 | 8 Desember 2026 | TASK-020 remediasi (`F-01`–`F-10`): replay staging key/TTL tetap, idempotency finalize penuh, `ALG-010` media/parent/hold, rekonsiliasi orphan `final/`, accounting atomik tanpa `GREATEST(0, ...)`, attachment replay/kardinalitas, batas dekompresi PNG 32 MB / 8192 px, dan validasi expiry grant. |

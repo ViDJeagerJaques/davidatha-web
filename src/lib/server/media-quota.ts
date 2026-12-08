@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, lt, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { mediaAssets, mediaUsageBuckets } from "../../db/schema.ts";
 import {
@@ -31,6 +31,12 @@ type DbExecutor = Pick<NodePgDatabase, "execute" | "select" | "update" | "insert
 export class MediaQuotaError extends Error {
   constructor(readonly code: "QUOTA_EXCEEDED") {
     super(code);
+  }
+}
+
+export class AccountingInconsistencyError extends Error {
+  constructor(message: string) {
+    super(message);
   }
 }
 
@@ -92,11 +98,11 @@ export async function reserveMediaQuota(
 }
 
 /**
- * Record Class A/B operations persistently for retries, reads, or failed finalize attempts.
+ * Record Class A/B operations persistently for retries, reads, cleanup, or failed finalize attempts.
  */
 export async function recordDailyR2Ops(
   db: NodePgDatabase,
-  params: { classAOps?: number; classBOps?: number; limits?: PersistentQuotaLimits; now?: Date },
+  params: { classAOps?: number; classBOps?: number; limits?: PersistentQuotaLimits; enforceLimit?: boolean; now?: Date },
 ): Promise<void> {
   const now = params.now ?? new Date();
   const limits = params.limits ?? DEFAULT_PERSISTENT_QUOTA_LIMITS;
@@ -107,6 +113,16 @@ export async function recordDailyR2Ops(
 
   await db.transaction(async (tx) => {
     await ensureBucketRow(tx, dailyKey, now);
+    if (params.enforceLimit === false) {
+      await tx.execute(sql`
+        UPDATE "media_usage_buckets"
+        SET "class_a_ops" = "class_a_ops" + ${addA}::integer,
+            "class_b_ops" = "class_b_ops" + ${addB}::integer,
+            "updated_at" = ${now}
+        WHERE "scope_key" = ${dailyKey}
+      `);
+      return;
+    }
     const res = await tx.execute<{ scope_key: string }>(sql`
       UPDATE "media_usage_buckets"
       SET "class_a_ops" = "class_a_ops" + ${addA}::integer,
@@ -125,71 +141,96 @@ export async function recordDailyR2Ops(
 
 export async function commitFinalizedBytes(
   tx: DbExecutor,
-  params: { reservedBytes: number; actualFinalBytes: number; now?: Date },
+  params: {
+    reservedBytes: number;
+    actualFinalBytes: number;
+    limits?: PersistentQuotaLimits;
+    now?: Date;
+  },
 ): Promise<void> {
   const now = params.now ?? new Date();
+  const limits = params.limits ?? DEFAULT_PERSISTENT_QUOTA_LIMITS;
   await ensureBucketRow(tx, GLOBAL_MEDIA_SCOPE, now);
-  await tx.execute(sql`
+
+  const res = await tx.execute<{ scope_key: string }>(sql`
     UPDATE "media_usage_buckets"
-    SET "reserved_bytes" = GREATEST(0, "reserved_bytes" - ${params.reservedBytes}::bigint),
+    SET "reserved_bytes" = "reserved_bytes" - ${params.reservedBytes}::bigint,
         "used_bytes" = "used_bytes" + ${params.actualFinalBytes}::bigint,
         "updated_at" = ${now}
     WHERE "scope_key" = ${GLOBAL_MEDIA_SCOPE}
+      AND ("reserved_bytes" - ${params.reservedBytes}::bigint) >= 0
+      AND ("used_bytes" + "reserved_bytes" - ${params.reservedBytes}::bigint + ${params.actualFinalBytes}::bigint) <= ${limits.maxCapacityBytes}::bigint
+    RETURNING "scope_key"
   `);
+  if (res.rows.length !== 1) {
+    throw new AccountingInconsistencyError("Quota commit failed capacity or reservation invariant");
+  }
 }
 
 export async function releaseReservedBytes(tx: DbExecutor, reservedBytes: number, now: Date = new Date()): Promise<void> {
   if (reservedBytes <= 0) return;
-  await tx.execute(sql`
+  const res = await tx.execute<{ scope_key: string }>(sql`
     UPDATE "media_usage_buckets"
-    SET "reserved_bytes" = GREATEST(0, "reserved_bytes" - ${reservedBytes}::bigint),
+    SET "reserved_bytes" = "reserved_bytes" - ${reservedBytes}::bigint,
         "updated_at" = ${now}
     WHERE "scope_key" = ${GLOBAL_MEDIA_SCOPE}
+      AND ("reserved_bytes" - ${reservedBytes}::bigint) >= 0
+    RETURNING "scope_key"
   `);
+  if (res.rows.length !== 1) {
+    throw new AccountingInconsistencyError("Reserved bytes underflow");
+  }
 }
 
 export async function releaseUsedBytes(tx: DbExecutor, usedBytes: number, now: Date = new Date()): Promise<void> {
   if (usedBytes <= 0) return;
-  await tx.execute(sql`
+  const res = await tx.execute<{ scope_key: string }>(sql`
     UPDATE "media_usage_buckets"
-    SET "used_bytes" = GREATEST(0, "used_bytes" - ${usedBytes}::bigint),
+    SET "used_bytes" = "used_bytes" - ${usedBytes}::bigint,
         "updated_at" = ${now}
     WHERE "scope_key" = ${GLOBAL_MEDIA_SCOPE}
+      AND ("used_bytes" - ${usedBytes}::bigint) >= 0
+    RETURNING "scope_key"
   `);
+  if (res.rows.length !== 1) {
+    throw new AccountingInconsistencyError("Used bytes underflow");
+  }
 }
 
 /**
- * Reconcile expired pending upload reservations: transitions expired pending rows
- * to 'orphan' and releases their reserved_bytes atomically.
+ * Race-safe reconciliation of expired pending upload reservations (F-05, F-10):
+ * Only the transaction that transitions each pending row releases its exact reserved_bytes.
  */
 export async function reconcileExpiredMediaReservations(db: NodePgDatabase, now: Date = new Date()): Promise<number> {
   return db.transaction(async (tx) => {
-    const expired = await tx
-      .update(mediaAssets)
-      .set({
-        verificationStatus: "orphan",
-        reservedBytes: 0,
-        lockVersion: sql`${mediaAssets.lockVersion} + 1`,
-        updatedAt: now,
-      })
-      .where(and(eq(mediaAssets.verificationStatus, "pending"), lt(mediaAssets.grantExpiresAt, now)))
-      .returning({ id: mediaAssets.id });
+    const locked = await tx.execute<{ id: string; reserved_bytes: string }>(sql`
+      SELECT "id", "reserved_bytes"::text
+      FROM "media_assets"
+      WHERE "verification_status" = 'pending' AND "grant_expires_at" < ${now}
+      FOR UPDATE SKIP LOCKED
+    `);
+    if (locked.rows.length === 0) return 0;
 
-    if (expired.length > 0) {
-      const [{ total }] = await tx.execute<{ total: string }>(sql`
-        SELECT COALESCE(SUM("reserved_bytes"), 0)::text AS total
-        FROM "media_assets"
-        WHERE "verification_status" = 'pending'
-      `).then((r) => r.rows);
-
-      await ensureBucketRow(tx, GLOBAL_MEDIA_SCOPE, now);
-      await tx.execute(sql`
-        UPDATE "media_usage_buckets"
-        SET "reserved_bytes" = ${total}::bigint,
-            "updated_at" = ${now}
-        WHERE "scope_key" = ${GLOBAL_MEDIA_SCOPE}
-      `);
+    let totalReleased = 0;
+    for (const row of locked.rows) {
+      const updated = await tx
+        .update(mediaAssets)
+        .set({
+          verificationStatus: "orphan",
+          reservedBytes: 0,
+          lockVersion: sql`${mediaAssets.lockVersion} + 1`,
+          updatedAt: now,
+        })
+        .where(and(eq(mediaAssets.id, row.id), eq(mediaAssets.verificationStatus, "pending")))
+        .returning({ id: mediaAssets.id });
+      if (updated.length === 1) {
+        totalReleased += Number(row.reserved_bytes);
+      }
     }
-    return expired.length;
+
+    if (totalReleased > 0) {
+      await releaseReservedBytes(tx, totalReleased, now);
+    }
+    return locked.rows.length;
   });
 }

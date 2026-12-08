@@ -261,6 +261,8 @@ export async function createScopedStagingUploadGrant(params: {
   mimeType: string;
   sizeBytes: number;
   prefix?: string;
+  existingStagingKey?: string;
+  expiresInSeconds?: number;
 }) {
   validateAssetId(params.assetId);
   const safePrefix = validatePrefix(params.prefix);
@@ -268,11 +270,21 @@ export async function createScopedStagingUploadGrant(params: {
   if (!constraint.ok) {
     throw new Error(`INVALID_UPLOAD: ${constraint.code}`);
   }
+  const ttl = params.expiresInSeconds ?? PRESIGNED_UPLOAD_TTL_SECONDS;
+  if (!Number.isInteger(ttl) || ttl <= 0 || ttl > PRESIGNED_UPLOAD_TTL_SECONDS) {
+    throw new Error("INVALID_TTL");
+  }
   params.guard.consumeClassA(params.sizeBytes);
 
-  const root = safePrefix ? `${safePrefix}/staging` : "staging";
-  const nonce = randomBytes(16).toString("hex");
-  const stagingKey = `${root}/${params.assetId}/${nonce}`;
+  let stagingKey: string;
+  if (params.existingStagingKey) {
+    validateStagingKeyAssociation(params.existingStagingKey, params.assetId, safePrefix);
+    stagingKey = params.existingStagingKey;
+  } else {
+    const root = safePrefix ? `${safePrefix}/staging` : "staging";
+    const nonce = randomBytes(16).toString("hex");
+    stagingKey = `${root}/${params.assetId}/${nonce}`;
+  }
 
   const command = new PutObjectCommand({
     Bucket: params.config.bucket,
@@ -281,13 +293,13 @@ export async function createScopedStagingUploadGrant(params: {
   });
 
   const url = await getSignedUrl(params.client, command, {
-    expiresIn: PRESIGNED_UPLOAD_TTL_SECONDS,
+    expiresIn: ttl,
   });
 
   return {
     stagingKey,
     url,
-    expiresInSeconds: PRESIGNED_UPLOAD_TTL_SECONDS,
+    expiresInSeconds: ttl,
   };
 }
 
@@ -298,8 +310,10 @@ export async function promoteStagingToFinal(params: {
   assetId: string;
   stagingKey: string;
   expectedMimeType: AllowedMediaMimeType;
+  maxAllowedBytes?: number;
   version: number;
   prefix?: string;
+  reconcileExistingFinal?: boolean;
   onAfterInspect?: (stagingKey: string) => Promise<void>;
   onBeforeCommit?: (finalKey: string, sha256Hex: string) => Promise<void>;
 }) {
@@ -308,7 +322,8 @@ export async function promoteStagingToFinal(params: {
   const safePrefix = validatePrefix(params.prefix);
   validateStagingKeyAssociation(params.stagingKey, params.assetId, safePrefix);
 
-  const maxAllowed = params.expectedMimeType === "application/pdf" ? MAX_PDF_BYTES : MAX_IMAGE_BYTES;
+  const typeLimit = params.expectedMimeType === "application/pdf" ? MAX_PDF_BYTES : MAX_IMAGE_BYTES;
+  const maxAllowed = params.maxAllowedBytes !== undefined ? Math.min(typeLimit, params.maxAllowedBytes) : typeLimit;
 
   // F-02: pre-download HEAD size check + bounded streaming read
   params.guard.consumeClassB();
@@ -354,16 +369,23 @@ export async function promoteStagingToFinal(params: {
   const finalKey = `${finalRoot}/${params.assetId}/v${params.version}-${sha256Hex}`;
 
   params.guard.consumeClassA(rawBytes.byteLength);
-  await params.client.send(
-    new PutObjectCommand({
-      Bucket: params.config.bucket,
-      Key: finalKey,
-      Body: rawBytes,
-      ContentType: detectedMime,
-      ChecksumSHA256: sha256Base64,
-      IfNoneMatch: "*",
-    }),
-  );
+  try {
+    await params.client.send(
+      new PutObjectCommand({
+        Bucket: params.config.bucket,
+        Key: finalKey,
+        Body: rawBytes,
+        ContentType: detectedMime,
+        ChecksumSHA256: sha256Base64,
+        IfNoneMatch: "*",
+      }),
+    );
+  } catch (error) {
+    const status = (error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
+    if (!params.reconcileExistingFinal || (status !== 412 && status !== 409)) {
+      throw error;
+    }
+  }
 
   // F-03: re-verify the actual persisted final object bytes, size, MIME, and SHA-256
   params.guard.consumeClassB();

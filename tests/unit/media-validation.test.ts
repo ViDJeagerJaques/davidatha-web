@@ -63,4 +63,39 @@ describe("TASK-020 structural media validation", () => {
     expect(validateMediaStructure(validPdf, "application/pdf")).toBe(true);
     expect(validateMediaStructure(new Uint8Array(Buffer.from("%PDF-1.4\n")), "application/pdf")).toBe(false);
   });
+
+  it("rejects oversized image dimensions and PNG decompression bombs (F-09)", () => {
+    const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const bigIhdr = Buffer.alloc(13);
+    bigIhdr.writeUInt32BE(9000, 0);
+    bigIhdr.writeUInt32BE(9000, 4);
+    bigIhdr[8] = 8;
+    bigIhdr[9] = 6;
+    const idat = deflateSync(Buffer.from([0x00, 1, 2, 3, 4]));
+    const oversizedPng = new Uint8Array(
+      Buffer.concat([sig, pngChunk("IHDR", bigIhdr), pngChunk("IDAT", idat), pngChunk("IEND", Buffer.alloc(0))]),
+    );
+    expect(validateMediaStructure(oversizedPng, "image/png")).toBe(false);
+
+    const bombIhdr = Buffer.alloc(13);
+    bombIhdr.writeUInt32BE(1, 0);
+    bombIhdr.writeUInt32BE(1, 4);
+    bombIhdr[8] = 8;
+    bombIhdr[9] = 6;
+    const hugePayload = Buffer.alloc(33 * 1024 * 1024);
+    const bombIdat = deflateSync(hugePayload);
+    const bombPng = new Uint8Array(
+      Buffer.concat([sig, pngChunk("IHDR", bombIhdr), pngChunk("IDAT", bombIdat), pngChunk("IEND", Buffer.alloc(0))]),
+    );
+    expect(validateMediaStructure(bombPng, "image/png")).toBe(false);
+
+    const oversizedVp8x = new Uint8Array(30);
+    oversizedVp8x.set(Buffer.from("RIFF"), 0);
+    new DataView(oversizedVp8x.buffer).setUint32(4, 22, true);
+    oversizedVp8x.set(Buffer.from("WEBPVP8X"), 8);
+    new DataView(oversizedVp8x.buffer).setUint32(16, 10, true);
+    oversizedVp8x[24] = 0x10;
+    oversizedVp8x[25] = 0x27; // width = 10001 > 8192
+    expect(validateMediaStructure(oversizedVp8x, "image/webp")).toBe(false);
+  });
 });

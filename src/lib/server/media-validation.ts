@@ -2,6 +2,10 @@ import "server-only";
 import { inflateSync } from "node:zlib";
 import { detectMagicMimeType, type AllowedMediaMimeType } from "./r2-storage.ts";
 
+export const MAX_IMAGE_DIMENSION = 8192;
+export const MAX_IMAGE_PIXELS = 33_554_432; // 32 MP
+export const MAX_PNG_DECOMPRESSED_BYTES = 32 * 1024 * 1024; // 32 MB zip-bomb ceiling
+
 function crc32(bytes: Uint8Array): number {
   let crc = 0xffffffff;
   for (const byte of bytes) {
@@ -37,7 +41,15 @@ function validatePngStructure(bytes: Uint8Array): boolean {
       if (type !== "IHDR" || length !== 13) return false;
       const width = view.getUint32(dataStart, false);
       const height = view.getUint32(dataStart + 4, false);
-      if (width === 0 || height === 0) return false;
+      if (
+        width === 0 ||
+        height === 0 ||
+        width > MAX_IMAGE_DIMENSION ||
+        height > MAX_IMAGE_DIMENSION ||
+        width * height > MAX_IMAGE_PIXELS
+      ) {
+        return false;
+      }
       sawIhdr = true;
     } else if (type === "IDAT") {
       idatChunks.push(chunkData);
@@ -60,7 +72,7 @@ function validatePngStructure(bytes: Uint8Array): boolean {
       combined.set(chunk, pos);
       pos += chunk.byteLength;
     }
-    const inflated = inflateSync(combined);
+    const inflated = inflateSync(combined, { maxOutputLength: MAX_PNG_DECOMPRESSED_BYTES });
     return inflated.byteLength > 0;
   } catch {
     return false;
@@ -89,7 +101,15 @@ function validateJpegStructure(bytes: Uint8Array): boolean {
       if (segmentLen < 7) return false;
       const height = (bytes[offset + 3] << 8) | bytes[offset + 4];
       const width = (bytes[offset + 5] << 8) | bytes[offset + 6];
-      if (height === 0 || width === 0) return false;
+      if (
+        height === 0 ||
+        width === 0 ||
+        width > MAX_IMAGE_DIMENSION ||
+        height > MAX_IMAGE_DIMENSION ||
+        width * height > MAX_IMAGE_PIXELS
+      ) {
+        return false;
+      }
       sawSof = true;
     }
     offset += segmentLen;
@@ -98,12 +118,25 @@ function validateJpegStructure(bytes: Uint8Array): boolean {
 }
 
 function validateWebpStructure(bytes: Uint8Array): boolean {
-  if (bytes.length < 20) return false;
+  if (bytes.length < 24) return false;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const riffSize = view.getUint32(4, true);
   if (riffSize + 8 !== bytes.length) return false;
   const chunkFourCc = String.fromCharCode(bytes[12], bytes[13], bytes[14], bytes[15]);
-  return chunkFourCc === "VP8 " || chunkFourCc === "VP8L" || chunkFourCc === "VP8X";
+  if (chunkFourCc !== "VP8 " && chunkFourCc !== "VP8L" && chunkFourCc !== "VP8X") return false;
+  const chunkSize = view.getUint32(16, true);
+  if (20 + chunkSize > bytes.length) return false;
+  if (chunkFourCc === "VP8X") {
+    if (chunkSize < 10 || bytes.length < 30) return false;
+    const widthMinusOne = bytes[24] | (bytes[25] << 8) | (bytes[26] << 16);
+    const heightMinusOne = bytes[27] | (bytes[28] << 8) | (bytes[29] << 16);
+    const width = widthMinusOne + 1;
+    const height = heightMinusOne + 1;
+    if (width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION || width * height > MAX_IMAGE_PIXELS) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function validatePdfStructure(bytes: Uint8Array): boolean {
@@ -117,9 +150,9 @@ function validatePdfStructure(bytes: Uint8Array): boolean {
 }
 
 /**
- * Structural container/chunk/header/trailer validation for allowlisted media types.
- * Verifies magic bytes plus core format structure (PNG IHDR/IDAT/IEND/CRC/zlib,
- * JPEG SOI/SOF/EOI, WebP RIFF/chunk, PDF header/obj/%%EOF); does not claim full spec parser coverage.
+ * Bounded structural container/chunk/header/trailer validation for allowlisted media types.
+ * Enforces max image dimensions (8192x8192 / 32 MP) and PNG decompression ceiling (32 MB).
+ * Does not claim full specification decoder coverage or malware scanning (F-09).
  */
 export function validateMediaStructure(bytes: Uint8Array, expectedMime: AllowedMediaMimeType): boolean {
   if (detectMagicMimeType(bytes) !== expectedMime) return false;

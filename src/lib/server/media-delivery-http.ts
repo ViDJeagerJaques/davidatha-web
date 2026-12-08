@@ -49,7 +49,7 @@ export async function mediaDeliveryRequest(
     assetId: deps.assetId,
     contentId,
     channel: "direct",
-    directContextValid: true,
+    directContextValid: Boolean(contentId),
     actorUserId,
     requestId,
   });
