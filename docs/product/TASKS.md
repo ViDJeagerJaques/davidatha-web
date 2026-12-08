@@ -68,7 +68,7 @@ Estimasi XS/S/M/L relatif terhadap kompleksitas dan review; bukan durasi pasti. 
 | TASK-014 | Core Security | P0 | Implementation | CONDITIONAL | M | TASK-010, TASK-012 | Rate limiting dan audit keamanan |
 | TASK-015 | Core Security | P0 | Implementation | CONDITIONAL | M | TASK-012, TASK-013, TASK-014 | Pengaturan akun dan perubahan password |
 | TASK-016 | Shared CMS | P0 | Implementation | READY | M | TASK-008, TASK-013 | Root/subtype dan transaksi CMS |
-| TASK-017 | Shared CMS | P0 | Implementation | CONDITIONAL | M | TASK-016 | Lifecycle, visibility, preview dan Trash |
+| TASK-017 | Shared CMS | P0 | Implementation | READY | M | TASK-016 | Lifecycle, visibility, preview dan Trash |
 | TASK-018 | Shared CMS | P0 | Implementation | CONDITIONAL | M | TASK-016 | Idempotency dan retry mutation |
 | TASK-019 | Shared CMS | P0 | Verification | CONDITIONAL | M | TASK-005, TASK-006, TASK-013 | Verifikasi R2 staging/final |
 | TASK-020 | Shared CMS | P0 | Implementation | CONDITIONAL | M | TASK-016, TASK-018, TASK-019 | Media upload dan distribusi privat |
@@ -368,10 +368,10 @@ Setiap task membaca AGENTS, task ini, requirement dan bagian domain terkait; per
 - Dependencies: TASK-016
 - Required Reading: [DATABASE.md](../../docs/architecture/DATABASE.md), [DATA_DICTIONARY.md](../../docs/architecture/DATA_DICTIONARY.md), [SECURITY.md](../../docs/security/SECURITY.md), [AUTHORIZATION.md](../../docs/security/AUTHORIZATION.md), [PRIVACY.md](../../docs/security/PRIVACY.md), [API.md](../../docs/architecture/API.md); [AGENTS](../../AGENTS.md), [PRD](PRD.md), [TESTING](../quality/TESTING.md). Baca bagian sesuai scope dan AC yang dirujuk.
 - Acceptance Criteria: Transisi invalid ditolak; tidak auto publish; perubahan visibility menarik distribusi sesuai policy. AC-103: restore menghasilkan Draft dan visibility lama; validasi relasi dan permission. Publikasi ulang terpisah.
-- Verification: QA-010, ST/AZT/PVT dan lifecycle tests. Gate wajib sesuai TESTING, seluruh hasil awal Not Run.
+- Verification: QA-010, ST/AZT/PVT dan lifecycle tests pada PostgreSQL disposable untuk subset Project teks. Lihat [bukti TASK-017](../architecture/FOUNDATION_MAPPING.md#implementasi-bertahap-task-017).
 - Approval: Scope task oleh pemilik; eskalasi sesuai AGENTS
-- Readiness: CONDITIONAL; selesaikan dependency dan DoR
-- Status: Not Started
+- Readiness: READY; dependency dan persetujuan grant diverifikasi
+- Status: Ready for Review
 - Effort / Risk: M / Tinggi
 
 ### TASK-018 — Idempotency dan retry mutation
@@ -1369,3 +1369,4 @@ DoD: approved scope dan AC terpenuhi, gate wajib Pass dengan bukti aktual, N/A h
 | v0.1.1 | Backlog 58 task lama + TASK-059–063 serta urutan gate rilis. |
 | v0.1.2 | Rekonsiliasi bukti acceptance criteria dan status review TASK-059–060. |
 | v0.1.3 | Catat cakupan dan bukti review TASK-016. |
+| v0.1.4 | Catat cakupan dan bukti review TASK-017. |

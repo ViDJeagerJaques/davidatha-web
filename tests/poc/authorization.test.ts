@@ -12,8 +12,10 @@ import { authRequest } from "../../src/lib/server/auth-http";
 import { provisionAdministrator } from "../../src/lib/server/auth-provider";
 import { evaluateAdminSession, requireFullAdmin } from "../../src/lib/server/authorization";
 import { createDraft, updateDraft } from "../../src/lib/server/cms-draft";
+import { mutateProjectLifecycle, previewProject } from "../../src/lib/server/cms-lifecycle";
 import { grantAuthFixture } from "./auth-test-grants";
 import { authenticatorCode } from "./authenticator";
+import { verifyProjectLifecycle } from "./cms-lifecycle-checks";
 import { disposablePostgres } from "./postgres";
 
 vi.mock("server-only", () => ({}));
@@ -81,6 +83,12 @@ describe.skipIf(!pgBin)("TASK-013 server authorization against disposable Postgr
       const partialResult = await requireFullAdmin(new Headers({ cookie: partialCookie }), runtimeDb, config);
       expect(partialResult).toEqual({ ok: false, code: "MFA_REQUIRED", status: 403 });
       expect(await createDraft(cmsRequest(partialCookie), runtimeDb, config, draftInput)).toEqual({ ok: false, code: "MFA_REQUIRED" });
+      const previewDenied = await previewProject(cmsRequest(partialCookie), runtimeDb, config, randomUUID());
+      expect(previewDenied.status).toBe(403);
+      expect(previewDenied.headers.get("cache-control")).toContain("no-store");
+      expect(await mutateProjectLifecycle(cmsRequest(partialCookie), runtimeDb, config, {
+        id: randomUUID(), action: "trash", lockVersion: 0,
+      })).toEqual({ ok: false, code: "MFA_REQUIRED" });
 
       // 3. Enroll TOTP and verify -> FullAdmin + fresh
       const enableRes = await authRequest(
@@ -117,6 +125,11 @@ describe.skipIf(!pgBin)("TASK-013 server authorization against disposable Postgr
       expect(fullResult.ok).toBe(true);
       if (!fullResult.ok) throw new Error("Expected FullAdmin");
       expect(fullResult.actor.fresh).toBe(true);
+      await verifyProjectLifecycle({
+        db: runtimeDb, concurrent: drizzle(secondRuntime), owner: fixture.owner, config,
+        request: cmsRequest, fullCookie, actorId: fullResult.actor.userId,
+        runtimeRole: fixture.runtime,
+      });
 
       expect(await createDraft(cmsRequest(fullCookie, "https://elsewhere.invalid"), runtimeDb, config, draftInput))
         .toEqual({ ok: false, code: "INVALID_ORIGIN" });
@@ -132,7 +145,7 @@ describe.skipIf(!pgBin)("TASK-013 server authorization against disposable Postgr
         expect(await createDraft(cmsRequest(fullCookie), runtimeDb, config, { kind: "project", domainFields }))
           .toEqual({ ok: false, code: "INVALID_INPUT" });
       }
-      expect((await fixture.owner.query("select id from content_items")).rowCount).toBe(0);
+      expect((await fixture.owner.query("select id from content_items where slug is null")).rowCount).toBe(0);
 
       const created = await createDraft(cmsRequest(fullCookie), runtimeDb, config, {
         kind: "project", domainFields: { categoryIds: [category], tagIds: [tag] },

@@ -1,6 +1,6 @@
 # TASK-007 — Pemetaan bertahap untuk review
 
-Version: v0.1.5 — 8 Desember 2026. Status: Draft untuk review; tidak mengubah keputusan produk atau mengklaim schema fisik final. Sumber atribut, PK, FK, nullability, unique, check, indeks dan sensitivitas setiap tabel tetap [DATA_DICTIONARY](DATA_DICTIONARY.md); referensi tersebut bersifat proposal dan memerlukan review semantik REV-03/07. AC dan prioritas mengikuti PRD dan TASKS, bukan ditetapkan ulang di sini.
+Version: v0.1.6 — 8 Desember 2026. Status: Draft untuk review; tidak mengubah keputusan produk atau mengklaim schema fisik final. Sumber atribut, PK, FK, nullability, unique, check, indeks dan sensitivitas setiap tabel tetap [DATA_DICTIONARY](DATA_DICTIONARY.md); referensi tersebut bersifat proposal dan memerlukan review semantik REV-03/07. AC dan prioritas mengikuti PRD dan TASKS, bukan ditetapkan ulang di sini.
 
 | Tahap | Tabel/model | Task dan batas |
 |---|---|---|
@@ -62,6 +62,20 @@ Service server-only menyediakan subset OP-022/023 untuk Draft. Guard FullAdmin d
 | REV-03 | Validator struktural dan taxonomy untuk subset Project diuji. Validator publikasi dan detail domain Project mengikuti TASK-023. |
 | REV-12 / ST-16 | Update paralel dengan versi yang sama menghasilkan satu sukses dan satu konflik. Idempotency dan rekonsiliasi commit ambigu tetap pada TASK-018, termasuk QA-002. |
 | Reproduksi | Jalankan `pnpm test:integration` pada database disposable CI, atau arahkan `TASK010_PG_BIN` ke direktori binary PostgreSQL dan jalankan `pnpm exec vitest run tests/integration/cms-database.test.ts tests/poc/authorization.test.ts`. Mode kedua membuat cluster sementara dan memakai akun sintetis. |
+
+## Implementasi bertahap TASK-017
+
+Service lifecycle menggunakan schema dan invariant TASK-016. [Grant runtime](../../scripts/cms-runtime-grants.sql) menambah hak UPDATE hanya pada `publication_status`, `visibility`, `published_at`, dan `trashed_at`. `updated_at` dan `lock_version` memakai grant existing. Tidak ada migration schema baru. Verifikasi grant dan lifecycle menggunakan PostgreSQL disposable. Penerapan ke database milik pemilik atau lingkungan rilis tetap memerlukan prosedur tersendiri.
+
+| Traceability | Bukti cakupan dan batas |
+|---|---|
+| FR/AC-077, 097 dan 099 | Draft belum lengkap dapat disimpan. Publish Project teks memverifikasi judul, ringkasan, kontribusi, kecocokan subtype, taxonomy, FullAdmin, versi dan konfirmasi eksplisit. Surface CMS dan validator domain lain tetap terbuka. |
+| FR/AC-078 dan 098 | FullAdmin dapat preview Project tersimpan dengan DTO terbatas dan no-store. Sesi anonim dan parsial ditolak. Preview tidak mengubah state. UI preview menyusul. |
+| FR/AC-082, 101–103 dan OD-05 | Archive menarik hasil publik. Trash mempertahankan subtype dan relasi. Restore memvalidasi relasi dan menghasilkan Draft dengan visibility lama tanpa publikasi ulang otomatis. |
+| FR/AC-083 dan 104 | Lookup Project memfilter status dan visibility sebelum proyeksi. Published/Unlisted hanya untuk direct lookup. Private dan status non-Published ditolak. Surface search/sitemap/CDN/media dan invalidasinya tetap gate integrasi. |
+| QA-010, ST-16 dan AZT/PVT yang terkait | PostgreSQL disposable memeriksa restore, audit rollback, concurrency, privilege, matriks status/visibility dan guard FullAdmin. Bukti ini tidak menutup skenario lintas modul. |
+
+[Kontrak input, DTO dan transisi](API.md#implementasi-task-017-untuk-subset-project-teks) · [Reproduksi disposable](#implementasi-bertahap-task-016)
 
 ## Inventaris constraint dari data dictionary
 

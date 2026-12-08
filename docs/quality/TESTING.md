@@ -138,7 +138,7 @@ ID asli ST, AZT, PVT dipertahankan; ID baru menggunakan QA-xxx. Setiap case memu
 | QA-007 | P0 | DB commit gagal setelah final object dibuat | Orphan tidak dapat diakses publik | REV-27 | Not Run |
 | QA-008 | P0 | Media published diganti | Objek baru diverifikasi sebelum distribusi | REV-27 | Not Run |
 | QA-009 | P0 | Controlled local recovery | Tidak ada admin kedua; revoke sesi, enroll ulang, MFA sebelum FullAdmin | OD-03 | Not Run |
-| QA-010 | P0 | Trash restore | Draft, visibility tetap, tidak auto publish | OD-05 | Not Run |
+| QA-010 | P0 | Trash restore | Draft, visibility tetap, tidak auto publish | OD-05 | Pass untuk Project teks pada PostgreSQL disposable. |
 | QA-011 | P0 | Backup lebih lama dari perubahan Public ke Private | Distribution hold sampai rekonsiliasi/approval; tidak ada sesi lama | OD-05, REV-29 | Not Run |
 | QA-012 | P0 | Dua instance rate limiter | Counter konsisten dan sensitive action gagal aman | REV-24 | Not Run |
 | QA-013 | P1 | Academic resource file dan URL bersamaan | Validation error; tidak memilih otomatis | OD-01 | Not Run |
@@ -236,3 +236,4 @@ Disposition untuk review pemilik: pertahankan ESLint 9.39.5 sementara pada lint 
 | v0.1.6 | 6 Desember 2026 | Catat mitigasi ESLint EOL dan keputusan yang diperlukan sebelum release. |
 | v0.1.7 | 8 Desember 2026 | Catat bukti Batch 05 untuk QA-021–023 dan QA-025. |
 | v0.1.8 | 8 Desember 2026 | Catat bukti PostgreSQL disposable TASK-016 untuk ST-16 dan QA-001. |
+| v0.1.9 | 8 Desember 2026 | Catat bukti QA-010 pada PostgreSQL disposable untuk subset Project teks TASK-017. |

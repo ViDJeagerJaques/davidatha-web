@@ -15,6 +15,7 @@ export const AUDIT_ACTIONS = [
   "settings.feature_flags_update",
   "cms.draft_create",
   "cms.draft_update",
+  "cms.lifecycle",
   "rate_limit.exceeded",
 ] as const;
 

@@ -5,12 +5,12 @@
 | Field | Value |
 |---|---|
 | Document Name | API.md |
-| Version | v0.1.3 |
+| Version | v0.1.4 |
 | Status | Draft — Pending Final Approval |
 | Phase | Phase 04 |
 | Owner | David Atha |
 | Source Baseline | Phase03 Approved Baseline FAQ |
-| Last Updated | 6 Desember 2026 |
+| Last Updated | 8 Desember 2026 |
 
 ## 2. Purpose and scope
 
@@ -93,12 +93,12 @@ Semua operasi berikut FullAdmin; transport Server Action POST kecuali read yang 
 | OP-022 | createDraft | kind, domainFields; required-on-create | id, lockVersion; root+subtype atomic; duplicate request perlu dedup policy | FR-096, FR-097 |
 | OP-023 | updateContent | id, lockVersion, patch; per-field validation | increment version, atomic root/subtype/junction; conflict jika stale | FR-075, FR-096 |
 | OP-024 | previewContent | id atau draft input valid | admin-only sanitized preview, no-store; no publish | FR-078, FR-098 |
-| OP-025 | publishContent | id, lockVersion; validate publication, relation, permissions | published status + timestamp; atomic; cache withdrawal/revalidation setelah commit | FR-099, FR-178 |
+| OP-025 | publishContent | id, lockVersion; validate publication, relation, permissions; explicit distribution confirmation for Project text subset | published status + timestamp; atomic; cache withdrawal/revalidation setelah commit | FR-099, FR-178 |
 | OP-026 | scheduleContent | id, lockVersion, scheduledAt future UTC | scheduled; transaction; P2 scheduler feasibility pending | FR-079, FR-100 |
 | OP-027 | archiveContent | id, lockVersion; valid transition | archived; withdraw public channels | FR-101, FR-178 |
 | OP-028 | trashContent | id, lockVersion | trash + trashed_at; withdraw distribution | FR-102, FR-184 |
 | OP-029 | restoreTrash | id, lockVersion; dependencies exist | Draft; retain prior visibility; validate relationships and permissions; no silent publication (OD-05) | FR-103 |
-| OP-030 | changeVisibility | id, lockVersion, visibility enum | update root only in transaction with policy checks; invalidate public grants/cache | FR-104, FR-178 |
+| OP-030 | changeVisibility | id, lockVersion, visibility enum; explicit distribution confirmation for Project text subset when widening published visibility | update root only in transaction with policy checks; invalidate public grants/cache | FR-104, FR-178 |
 | OP-031 | listRevisions | id; authorized content | sanitized revision history; read | FR-081, FR-105 |
 | OP-032 | autosaveDraft | id, lockVersion, patch | protected draft snapshot; never auto-publish | FR-080 |
 | OP-033 | updateSocialLink | id, validated URL and fields | canonical social_links update; same source for contact/footer | FR-011, FR-189 |
@@ -234,6 +234,25 @@ FR-206 memakai OP-050–052 dan OP-054 sesuai izin. Asset picker hanya menautkan
 
 FR-204/205 (P2) menilai OP-043 dan `website_settings` sebagai jalur reuse. Gunakan keys typed allowlist untuk draf dan aktif, server-side FullAdmin, publikasi konfigurasi atomik dengan audit, invalidasi cache dan proyeksi publik minimum. Preview draf bersifat private/no-store. Belum menetapkan endpoint, schema fisik, atau signature baru; konfirmasi kecukupan kontrak pada TASK-063. Pilihan tema pengunjung hanya browser-local.
 
+### Implementasi TASK-017 untuk subset Project teks
+
+OP-025 dan pelebaran visibility pada OP-030 saat status Published menerima `confirmation: { confirmed: true, id, lockVersion, action, visibility }`. `action` bernilai `publish` atau `visibility`. ID, versi awal, tindakan, dan visibility tujuan harus cocok dengan mutasi yang sedang diproses. FullAdmin memberi konfirmasi eksplisit tanpa nilai default. Identitas administrator diambil dari sesi server dan timestamp dari database. Audit atomik menyimpan target, actor, tindakan, versi awal/hasil, visibility awal/tujuan, dan waktu konfirmasi. Konfirmasi lama gagal setelah versi berubah. Pemeriksaan atribut dan relasi tetap wajib. Media, lisensi yang memerlukan verifikasi tersendiri, dan kontrak domain lain tidak tercakup oleh konfirmasi Project teks.
+
+OP-024 mendukung preview Project yang tersimpan melalui ID, dengan guard FullAdmin, DTO admin terbatas, dan `Cache-Control: private, no-store`. OP-002 subset Project memakai slug yang valid sebagai satu segmen URL. DTO publik hanya berisi kind, slug, title, summary, dan publishedAt. Lookup langsung dapat membaca Published/Unlisted melalui slug. Kanal discovery hanya menerima Published/Public. Semua lookup mengulang pemeriksaan pada data saat ini dan memberi respons no-store. Route publik, UI preview, invalidasi cache/CDN, indeks, sitemap, dan media mengikuti task integrasi masing-masing.
+
+### Matriks lifecycle Project P0
+
+| Tindakan | Dari → Ke | Efek |
+|---|---|---|
+| Publish | Draft → Published | Atribut publikasi, relasi dan konfirmasi distribusi wajib. Tetapkan `published_at`. |
+| Archive | Published → Archived | Akses publik berhenti pada lookup berikutnya. |
+| Reopen | Archived → Draft | Kosongkan `published_at`. |
+| Trash | Draft, Published, Archived atau Scheduled → Trash | Tetapkan `trashed_at`, pertahankan subtype, relasi dan visibility. Menangani record Scheduled existing tanpa membuat scheduler. |
+| Restore | Trash → Draft | Validasi subtype dan taxonomy, pertahankan visibility, kosongkan `trashed_at` dan `published_at`. Publikasi ulang memerlukan validasi dan konfirmasi baru. |
+| Visibility | Draft, Published atau Archived → status yang sama | Pelebaran pada Published memerlukan validasi publikasi dan konfirmasi. Pembatasan langsung berlaku pada lookup berikutnya. |
+
+Setiap mutasi menggunakan versi awal untuk concurrency check dan menulis audit dalam transaksi yang sama. Jalur Scheduled Publish tetap P2 sesuai DEC-025. Rujukan P1 pada instruksi awal hanya menyatakan pengecualian scheduler dari scope dan tidak mengubah prioritas baseline.
+
 ## 15. Revision History
 
 | Version | Date | Change |
@@ -242,3 +261,4 @@ FR-204/205 (P2) menilai OP-043 dan `website_settings` sebagai jalur reuse. Gunak
 | v0.1.1 | 6 Desember 2026 | REV-01/02/18/19/29, OD-01/02/03/04/05; targeted reconciliation, no runtime tests. |
 | v0.1.2 | 6 Desember 2026 | Label recovery serta reuse operasi pengaturan dan media. |
 | v0.1.3 | 6 Desember 2026 | TASK-002: selaraskan label OP-015 dengan OD-03; mekanisme tetap menunggu verifikasi. |
+| v0.1.4 | 8 Desember 2026 | TASK-017: catat matriks lifecycle, input konfirmasi distribusi, preview dan DTO Project. |
