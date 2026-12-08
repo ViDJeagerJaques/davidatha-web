@@ -67,7 +67,7 @@ Estimasi XS/S/M/L relatif terhadap kompleksitas dan review; bukan durasi pasti. 
 | TASK-013 | Core Security | P0 | Implementation | CONDITIONAL | M | TASK-012 | Server authorization dan public policy |
 | TASK-014 | Core Security | P0 | Implementation | CONDITIONAL | M | TASK-010, TASK-012 | Rate limiting dan audit keamanan |
 | TASK-015 | Core Security | P0 | Implementation | CONDITIONAL | M | TASK-012, TASK-013, TASK-014 | Pengaturan akun dan perubahan password |
-| TASK-016 | Shared CMS | P0 | Implementation | CONDITIONAL | M | TASK-008, TASK-013 | Root/subtype dan transaksi CMS |
+| TASK-016 | Shared CMS | P0 | Implementation | READY | M | TASK-008, TASK-013 | Root/subtype dan transaksi CMS |
 | TASK-017 | Shared CMS | P0 | Implementation | CONDITIONAL | M | TASK-016 | Lifecycle, visibility, preview dan Trash |
 | TASK-018 | Shared CMS | P0 | Implementation | CONDITIONAL | M | TASK-016 | Idempotency dan retry mutation |
 | TASK-019 | Shared CMS | P0 | Verification | CONDITIONAL | M | TASK-005, TASK-006, TASK-013 | Verifikasi R2 staging/final |
