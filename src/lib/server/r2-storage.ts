@@ -428,7 +428,7 @@ export async function readObjectBytes(
  * Verifies all pages are deleted and remaining object count is strictly zero; never swallows errors.
  */
 export async function cleanupTestPrefix(client: S3Client, bucket: string, prefix: string): Promise<number> {
-  if (!/^task019-poc-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(prefix)) {
+  if (!/^task0(19|20)-poc-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(prefix)) {
     throw new Error("Refusing to clean up non-PoC prefix");
   }
 

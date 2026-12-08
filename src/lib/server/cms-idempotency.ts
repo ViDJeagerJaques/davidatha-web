@@ -8,7 +8,14 @@ type Json = null | boolean | number | string | readonly Json[] | { readonly [key
 type CmsTransaction = Parameters<Parameters<NodePgDatabase["transaction"]>[0]>[0];
 type MutationResult = { id: string; lockVersion: number };
 export type ProjectLifecycleAction = "publish" | "archive" | "reopen" | "trash" | "restore" | "visibility";
-type CmsOperation = "draft.create" | "draft.update" | `project.${ProjectLifecycleAction}`;
+type CmsOperation =
+  | "draft.create"
+  | "draft.update"
+  | `project.${ProjectLifecycleAction}`
+  | "media.authorize"
+  | "media.finalize"
+  | "media.attach"
+  | "media.replace";
 type MutationIdentity = { key: unknown; operation: CmsOperation; actorRef: string; input: Json };
 
 const replayWindowMs = 24 * 60 * 60 * 1000;

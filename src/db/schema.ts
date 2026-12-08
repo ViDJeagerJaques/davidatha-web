@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { PUBLICATION_STATUSES, VISIBILITIES } from "../lib/server/content-policy";
 
 export const categories = pgTable("categories", {
@@ -121,4 +121,64 @@ export const cmsMutationResults = pgTable("cms_mutation_results", {
   check("cms_mutation_results_fingerprint_format", sql`${table.fingerprint} ~ '^[0-9a-f]{64}$'`),
   check("cms_mutation_results_version_nonnegative", sql`${table.resultVersion} >= 0`),
   check("cms_mutation_results_scope_nonblank", sql`length(${table.operation}) > 0 and length(${table.actorRef}) > 0`),
+]);
+
+export const mediaAssets = pgTable("media_assets", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  stagingKey: text("staging_key").notNull().unique(),
+  objectKey: text("object_key").unique(),
+  mimeType: text("mime_type").notNull(),
+  sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
+  reservedBytes: bigint("reserved_bytes", { mode: "number" }).default(0).notNull(),
+  sha256: text("sha256"),
+  visibility: visibility("visibility").default("private").notNull(),
+  distributionAllowed: boolean("distribution_allowed").default(false).notNull(),
+  verificationStatus: text("verification_status").default("pending").notNull(),
+  grantExpiresAt: timestamp("grant_expires_at", { withTimezone: true }).notNull(),
+  originalName: text("original_name"),
+  lockVersion: integer("lock_version").default(0).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index("media_assets_status_distribution_idx").on(table.verificationStatus, table.distributionAllowed),
+  index("media_assets_grant_expires_idx").on(table.grantExpiresAt),
+  check("media_assets_mime_type_check", sql`${table.mimeType} in ('image/png', 'image/jpeg', 'image/webp', 'application/pdf')`),
+  check("media_assets_size_bytes_positive", sql`${table.sizeBytes} > 0`),
+  check("media_assets_reserved_bytes_nonnegative", sql`${table.reservedBytes} >= 0`),
+  check("media_assets_sha256_format", sql`${table.sha256} is null or ${table.sha256} ~ '^[0-9a-f]{64}$'`),
+  check("media_assets_verification_status_check", sql`${table.verificationStatus} in ('pending', 'verified', 'rejected', 'orphan')`),
+  check("media_assets_lock_version_nonnegative", sql`${table.lockVersion} >= 0`),
+  check(
+    "media_assets_verified_requires_final",
+    sql`${table.verificationStatus} <> 'verified' or (${table.objectKey} is not null and ${table.sha256} is not null and ${table.reservedBytes} = 0)`,
+  ),
+]);
+
+export const contentMedia = pgTable("content_media", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  contentId: uuid("content_id").notNull().references(() => contentItems.id, { onDelete: "restrict" }),
+  mediaId: uuid("media_id").notNull().references(() => mediaAssets.id, { onDelete: "restrict" }),
+  purpose: text("purpose").notNull(),
+  sortOrder: integer("sort_order"),
+}, (table) => [
+  unique("content_media_pair_purpose_unique").on(table.contentId, table.mediaId, table.purpose),
+  index("content_media_content_id_idx").on(table.contentId),
+  index("content_media_media_id_idx").on(table.mediaId),
+  check("content_media_purpose_check", sql`${table.purpose} in ('cover', 'gallery', 'attachment', 'avatar')`),
+  check("content_media_sort_order_nonnegative", sql`${table.sortOrder} is null or ${table.sortOrder} >= 0`),
+]);
+
+export const mediaUsageBuckets = pgTable("media_usage_buckets", {
+  scopeKey: text("scope_key").primaryKey(),
+  usedBytes: bigint("used_bytes", { mode: "number" }).default(0).notNull(),
+  reservedBytes: bigint("reserved_bytes", { mode: "number" }).default(0).notNull(),
+  classAOps: integer("class_a_ops").default(0).notNull(),
+  classBOps: integer("class_b_ops").default(0).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  check("media_usage_buckets_scope_nonblank", sql`length(trim(${table.scopeKey})) > 0`),
+  check("media_usage_buckets_used_nonnegative", sql`${table.usedBytes} >= 0`),
+  check("media_usage_buckets_reserved_nonnegative", sql`${table.reservedBytes} >= 0`),
+  check("media_usage_buckets_class_a_nonnegative", sql`${table.classAOps} >= 0`),
+  check("media_usage_buckets_class_b_nonnegative", sql`${table.classBOps} >= 0`),
 ]);
