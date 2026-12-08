@@ -254,6 +254,12 @@ Jalankan pnpm db:generate untuk menghasilkan SQL dan review; pnpm db:migrate tes
 - Digest idempotency key dan PK tidak berubah saat secret dirotasi. Bila key verifikasi lama hilang, replay atas record yang masih tersimpan gagal dengan conflict. Rekonsiliasi isi dan audit sebelum membuat intent baru. Setelah restore yang mungkin menghilangkan ledger, tahan retry ambigu sampai admin telah memeriksa hasil sebelumnya.
 - Ledger eligible untuk cleanup manual setelah 30 hari dari `created_at`. Penghapusan berada pada operator administratif yang terotorisasi dan harus dicakup pemeriksaan TASK-057. Ini merupakan kebijakan khusus ledger yang telah disetujui untuk TASK-018. Retensi audit/log OD-04 tetap berlaku. Runtime ledger hanya memiliki SELECT dan INSERT. Cleanup produksi belum diverifikasi.
 
+### Verifikasi R2 staging/final (TASK-019)
+
+- Dependency yang disetujui (`DEV-07`): `@aws-sdk/client-s3` `3.1185.0` dan `@aws-sdk/s3-request-presigner` `3.1185.0` (tanpa SigV4 manual).
+- Batas kuota dan TTL yang disetujui: PoC maksimal `100 MB` (`100` Class A/hari, `1.000` Class B/hari), kapasitas media P0 maksimal `2 GB`, gambar maksimal `10 MB`, PDF maksimal `25 MB`, presigned PUT TTL `5 menit` (`300s`), bucket tetap privat, dan *fail-closed* saat batas aplikasi tercapai.
+- PoC pada bucket nonproduksi aktual `davidatha-dev` (`tests/poc/r2-verification.test.ts`) membuktikan: konektivitas bucket privat, penolakan akses anonim langsung dan akses ke bucket lain, presigned PUT terbatas pada key `staging/`, inspeksi magic bytes + SHA-256, promosi kondisional (`IfNoneMatch: "*"` + `ChecksumSHA256`) ke key `final/` terpisah, serta lima skenario `REV-27` (old grant pasca-finalize, concurrent finalize menghasilkan satu pemenang, kegagalan commit DB tidak menandai metadata verified, dan penggantian media membuat final object baru). Seluruh objek uji dibersihkan setelah PoC.
+
 ## 19. Riwayat revisi
 
 | Versi | Tanggal | Perubahan |
@@ -270,3 +276,4 @@ Jalankan pnpm db:generate untuk menghasilkan SQL dan review; pnpm db:migrate tes
 | v0.1.9 | 7 Desember 2026 | Dokumentasikan migration auth lokal, grant operator/runtime, MFA, recovery, dan cara verifikasi disposable. |
 | v0.1.10 | 7 Desember 2026 | Batch 04C: dokumentasikan migration `0003`, least-privilege grants, trusted identity, dan kebijakan rate limiter PostgreSQL (`SEC-01`–`SEC-07`). |
 | v0.1.11 | 8 Desember 2026 | TASK-018: konfigurasi dan rotasi secret HMAC, kelayakan cleanup ledger, serta rekonsiliasi retry. |
+| v0.1.12 | 8 Desember 2026 | TASK-019: dokumentasikan hasil PoC Cloudflare R2 nonproduksi (`davidatha-dev`), `@aws-sdk/client-s3` `3.1185.0`, batas kuota/TTL, dan bukti `REV-18/19/27`. |
