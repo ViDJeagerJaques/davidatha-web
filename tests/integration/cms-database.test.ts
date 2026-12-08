@@ -3,9 +3,12 @@ import { readFile } from "node:fs/promises";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Client, escapeIdentifier } from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { validateDatabaseUrl } from "../../src/lib/server/environment";
+import { readPublicProject } from "../../src/lib/server/cms-lifecycle";
 import { disposablePostgres } from "../poc/postgres";
+
+vi.mock("server-only", () => ({}));
 
 const pgBin = process.env.TASK010_PG_BIN;
 const disposableCI = process.env.CI === "true" && process.env.CI_DISPOSABLE_DB === "true";
@@ -163,9 +166,43 @@ describe.skipIf(!pgBin && !disposableCI)("TASK-016 PostgreSQL root/subtype const
     }
   });
 
+  it("opens only eligible Project rows for each public channel", async () => {
+    const slug = randomUUID();
+    const visibilityValues = ["public", "unlisted", "private"] as const;
+    const statuses = ["draft", "published", "archived", "trash", "scheduled"] as const;
+    await owner.query("BEGIN");
+    try {
+      const id = await runtimeRoot(owner, slug);
+      await project(owner, id);
+      await owner.query("update projects set summary='Project excerpt', contribution='Contribution' where id=$1", [id]);
+      const reader = drizzle(owner);
+      for (const status of statuses) {
+        for (const visibility of visibilityValues) {
+          await owner.query(`update content_items set title='Visible title', publication_status=$2, visibility=$3,
+            published_at=now(), trashed_at=now(), scheduled_at=now() where id=$1`, [id, status, visibility]);
+          const direct = await readPublicProject(reader, slug, "direct");
+          const discovery = await readPublicProject(reader, slug, "search");
+          expect(direct.status, `${status}/${visibility} direct`).toBe(status === "published" && visibility !== "private" ? 200 : 404);
+          expect(discovery.status, `${status}/${visibility} search`).toBe(status === "published" && visibility === "public" ? 200 : 404);
+          expect(direct.headers.get("cache-control")).toContain("no-store");
+        }
+      }
+    } finally {
+      await owner.query("ROLLBACK");
+    }
+  });
+
   it("restricts runtime to approved DML and rejects dangling taxonomy relations", async () => {
     expect((await runtime.query("select current_user as role")).rows[0]).toEqual({ role: runtimeRole });
     expect((await runtime.query("select has_parameter_privilege(current_user, 'session_replication_role', 'SET') as bypass")).rows[0]).toEqual({ bypass: false });
+    expect((await runtime.query(`
+      select array_agg(column_name::text order by column_name) as writable
+      from information_schema.columns
+      where table_schema='public' and table_name='content_items'
+        and has_column_privilege(current_user, 'public.content_items', column_name::text, 'UPDATE')
+    `)).rows[0].writable).toEqual([
+      "lock_version", "publication_status", "published_at", "slug", "title", "trashed_at", "updated_at", "visibility",
+    ]);
     for (const statement of [
       "create table public.cms_privilege_probe(id int)",
       "create temporary table cms_privilege_probe(id int)",
