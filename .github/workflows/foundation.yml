@@ -81,6 +81,8 @@ jobs:
         run: |
           psql -h 127.0.0.1 -U postgres -d davidatha_test -v ON_ERROR_STOP=1 -c "GRANT USAGE ON SCHEMA public TO davidatha_test_runtime; GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.categories, public.tags TO davidatha_test_runtime;"
           psql -h 127.0.0.1 -U postgres -d davidatha_dev -v ON_ERROR_STOP=1 -c "GRANT USAGE ON SCHEMA public TO davidatha_dev_runtime; GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.categories, public.tags TO davidatha_dev_runtime;"
+          psql -h 127.0.0.1 -U postgres -d davidatha_test -v ON_ERROR_STOP=1 -v runtime_role=davidatha_test_runtime -f scripts/cms-runtime-grants.sql
+          psql -h 127.0.0.1 -U postgres -d davidatha_dev -v ON_ERROR_STOP=1 -v runtime_role=davidatha_dev_runtime -f scripts/cms-runtime-grants.sql
       - run: pnpm test:integration
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e

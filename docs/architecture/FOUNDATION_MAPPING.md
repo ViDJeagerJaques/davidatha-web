@@ -1,6 +1,6 @@
 # TASK-007 — Pemetaan bertahap untuk review
 
-Version: v0.1.4 — 6 Desember 2026. Status: Draft untuk review; tidak mengubah keputusan produk atau mengklaim schema fisik final. Sumber atribut, PK, FK, nullability, unique, check, indeks dan sensitivitas setiap tabel tetap [DATA_DICTIONARY](DATA_DICTIONARY.md); referensi tersebut bersifat proposal dan memerlukan review semantik REV-03/07. AC dan prioritas mengikuti PRD dan TASKS, bukan ditetapkan ulang di sini.
+Version: v0.1.5 — 8 Desember 2026. Status: Draft untuk review; tidak mengubah keputusan produk atau mengklaim schema fisik final. Sumber atribut, PK, FK, nullability, unique, check, indeks dan sensitivitas setiap tabel tetap [DATA_DICTIONARY](DATA_DICTIONARY.md); referensi tersebut bersifat proposal dan memerlukan review semantik REV-03/07. AC dan prioritas mengikuti PRD dan TASKS, bukan ditetapkan ulang di sini.
 
 | Tahap | Tabel/model | Task dan batas |
 |---|---|---|
@@ -44,6 +44,24 @@ REV-03 validator per domain dan REV-11 bentuk DTO/error tetap perlu review modul
 | TASK-030/046/058 | Selesaikan detail P1/P2 dan keputusan prioritas terbuka pada scope yang sesuai. Tidak menambah syarat bagi foundation. |
 
 Carry-over aman selama pemakaian pertama menunggu gate di atas dan perubahan material memperoleh persetujuan. Verifikasi TASK-007 tetap mencakup review mapping subset foundation dan handoff ini.
+
+## Implementasi bertahap TASK-016
+
+[Migration 0004](../../drizzle/0004_cms_content_foundation.sql) menambah `content_items`, `content_categories`, `content_tags`, dan subset pertama `projects`. Subset domain Project berisi `id`, `summary`, dan `contribution`. `title` tetap di root. Field Project lain tetap mengikuti gate modul TASK-023. Draft memakai default `draft` dan `private`, dan boleh menyimpan atribut publikasi yang belum lengkap.
+
+FK komposit dari `projects(id, root_kind)` memeriksa root dan kind, sedangkan PK mencegah subtype ganda. FK balik `content_items_project_required_fk` memakai `project_ref` dan berlaku saat commit. Kedua kolom tersebut dihasilkan database dan bersifat internal. FK balik disimpan di SQL karena Drizzle Kit tidak memodelkan deferrability. Untuk menambah subtype, migration yang disetujui perlu memasang FK komposit, kolom referensi kondisional, serta FK balik baru sebelum memperluas allowlist kind. Kind dan ID tidak dapat diubah melalui service atau grant runtime.
+
+Service server-only menyediakan subset OP-022/023 untuk Draft. Guard FullAdmin dan same-origin dipanggil sebelum penulisan. Patch menggunakan compare-and-swap `lock_version`. Root, subtype, junction, dan audit keberhasilan berada di transaksi yang sama. Konflik dikembalikan sebagai kode aman dan tidak di-retry otomatis. Penulisan taxonomy memakai FK pada junction. Saat attach, service memverifikasi domain Portfolio (`portfolio`), ancestor kategori, dan siklus di bawah lock transaksi. Pengubahan taxonomy setelah attach tetap membutuhkan gate validator pada jalur tulis modul terkait.
+
+[Grant runtime](../../scripts/cms-runtime-grants.sql) terpisah dari migration dan ditujukan untuk role runtime yang sudah disetujui pada target nonproduksi. Root/subtype hanya memperoleh SELECT dan INSERT/UPDATE kolom yang dipakai. Junction memperoleh SELECT, INSERT kolom relasi, dan DELETE untuk penggantian relasi. Tidak ada pemberian DDL, TRUNCATE, perubahan trigger, atau penghapusan root/subtype untuk runtime. Migration dan grant diuji di PostgreSQL disposable. Penerapan pada database pemilik dan recovery pada target yang memiliki data memerlukan prosedur tersendiri. Git revert tidak membalik data.
+
+| Traceability | Bukti dan batas cakupan |
+|---|---|
+| FR-003 / AC-003 | Dukungan penyimpanan Draft tersedia pada fondasi server. Publikasi, media dan CMS UI mengikuti task modul terkait. |
+| FR-096 / AC-096, REV-02, NFR-012 | Uji PostgreSQL mencakup pasangan valid, penolakan root tanpa subtype pada commit, subtype salah/ganda/orphan, rollback, FK relasi, perubahan kind/identitas, penghapusan, concurrency, dan penolakan privilege. NFR-012 yang lebih luas tetap mengikuti fitur terkait. |
+| REV-03 | Validator struktural dan taxonomy untuk subset Project diuji. Validator publikasi dan detail domain Project mengikuti TASK-023. |
+| REV-12 / ST-16 | Update paralel dengan versi yang sama menghasilkan satu sukses dan satu konflik. Idempotency dan rekonsiliasi commit ambigu tetap pada TASK-018, termasuk QA-002. |
+| Reproduksi | Jalankan `pnpm test:integration` pada database disposable CI, atau arahkan `TASK010_PG_BIN` ke direktori binary PostgreSQL dan jalankan `pnpm exec vitest run tests/integration/cms-database.test.ts tests/poc/authorization.test.ts`. Mode kedua membuat cluster sementara dan memakai akun sintetis. |
 
 ## Inventaris constraint dari data dictionary
 
