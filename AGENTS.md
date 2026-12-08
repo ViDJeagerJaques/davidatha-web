@@ -5,7 +5,7 @@
 | Project | Personal Digital Ecosystem |
 | Phase | 05 — Development Preparation |
 | Batch | 02 — Quality & Agent Governance |
-| Version | v0.1.2 |
+| Version | v0.1.3 |
 | Status | Draft — Pending Development Review |
 | Owner | Project Owner |
 
@@ -166,6 +166,24 @@ Jika error, reproduksi secara aman, periksa log disanitasi dan akar masalah; per
 
 Jangan menyertakan secret atau data produksi privat. Agent berikutnya wajib memeriksa working tree dan evidence sebelum melanjutkan.
 
+### 14.1 Agent Context Recovery
+
+1. Baca `AGENTS.md`.
+2. Baca [PROGRESS.md](PROGRESS.md) bila tersedia di checkout lokal.
+3. Verifikasi `git status`, branch, HEAD, dan status PR/CI yang relevan.
+4. Identifikasi task aktif atau instruksi terbaru pemilik.
+5. Baca task terkait di [TASKS.md](docs/product/TASKS.md).
+6. Baca dokumentasi teknis secara selektif sesuai scope.
+7. Buka laporan historis bila bukti atau keputusan perlu ditelusuri.
+
+`PROGRESS.md` adalah checkpoint operasional. Requirement, authorization, security policy, dan keputusan pemilik mengikuti sumber otoritatif pada §2. Rekonsiliasi checkpoint yang berbeda dengan bukti repository aktual sebelum melanjutkan. Jika file lokal tidak tersedia, gunakan repository aktual, TASKS.md, dan dokumentasi relevan. Agent dengan akses GitHub saja memakai fallback tersebut.
+
+### 14.2 Progress Maintenance
+
+Perbarui `PROGRESS.md` saat memulai task, menyelesaikan milestone atau pengujian penting, menemukan blocker, membutuhkan approval pemilik, membuat atau memperbarui PR, menyelesaikan task/batch, atau berhenti saat pekerjaan belum selesai. Simpan checkpoint bertahap selama sesi. Catat scope, kondisi aktual, bukti dan hasil pengujian, pekerjaan tersisa, approval, serta tindakan berikutnya. Gunakan Pass hanya untuk pengujian yang sudah dijalankan.
+
+Gunakan rolling snapshot sekitar 100–150 baris dan tautkan bukti historis seperlunya. Jaga file tetap lokal dengan rule `/PROGRESS.md` pada Git `info/exclude` checkout. Periksa staging sebelum commit. Simpan status proyek dan roadmap di `MASTER_ROADMAP.md`, backlog/scope/dependency/AC di TASKS.md, keputusan di DECISIONS.md, serta laporan historis di `docs/development/reports/`. Jangan salin secret, data privat, kode, atau laporan penuh ke checkpoint.
+
 ## 15. Carry-forward
 
 REV-03/04/07/09/11/12/13/14/16/17/22/24/27/28 tetap backlog; REV-26 belum terkonfirmasi. Koreksi recovery API, retention INTEGRATIONS dan recovery codes AUTHORIZATION direkonsiliasi pada Batch 03. Verifikasi teknis tetap terbuka. Verifikasi aktual dan release gates tidak dianggap selesai karena dokumen tersedia. TASKS.md menempatkan pekerjaan sesuai prioritas. RPO/RTO, jadwal backup, versions, quota, CI dan schema aktual Pending Verification.
@@ -178,3 +196,4 @@ REV-03/04/07/09/11/12/13/14/16/17/22/24/27/28 tetap backlog; REV-26 belum terkon
 
 | v0.1.1 | 6 Desember 2026 | B02-03: referensi TASKS aktual dan penyelarasan execution status/DoD. |
 | v0.1.2 | 6 Desember 2026 | Sumber UI authoritative, semantic tokens dan tata kelola desain. |
+| v0.1.3 | 8 Desember 2026 | Tambah Agent Context Recovery dan Progress Maintenance dengan checkpoint lokal. |
