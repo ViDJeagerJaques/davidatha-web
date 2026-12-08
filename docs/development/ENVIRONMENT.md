@@ -254,6 +254,15 @@ Jalankan pnpm db:generate untuk menghasilkan SQL dan review; pnpm db:migrate tes
 - Digest idempotency key dan PK tidak berubah saat secret dirotasi. Bila key verifikasi lama hilang, replay atas record yang masih tersimpan gagal dengan conflict. Rekonsiliasi isi dan audit sebelum membuat intent baru. Setelah restore yang mungkin menghilangkan ledger, tahan retry ambigu sampai admin telah memeriksa hasil sebelumnya.
 - Ledger eligible untuk cleanup manual setelah 30 hari dari `created_at`. Penghapusan berada pada operator administratif yang terotorisasi dan harus dicakup pemeriksaan TASK-057. Ini merupakan kebijakan khusus ledger yang telah disetujui untuk TASK-018. Retensi audit/log OD-04 tetap berlaku. Runtime ledger hanya memiliki SELECT dan INSERT. Cleanup produksi belum diverifikasi.
 
+### Verifikasi R2 staging/final (TASK-019)
+
+- Dependency yang disetujui (`DEV-07`): `@aws-sdk/client-s3` `3.1185.0` dan `@aws-sdk/s3-request-presigner` `3.1185.0` (tanpa SigV4 manual). Adapter [r2-storage.ts](../../src/lib/server/r2-storage.ts) bersifat `server-only` dan memvalidasi `assetId` UUID, `prefix`, `version`, serta asosiasi `stagingKey`.
+- Batas PoC dan kuota yang disetujui: PoC maksimal `100 MB` (`100` Class A/hari, `1.000` Class B/hari), kapasitas media P0 maksimal `2 GB`, gambar maksimal `10 MB`, PDF maksimal `25 MB`, presigned PUT TTL `5 menit` (`300s`), bucket tetap privat.
+- Batasan `R2BudgetGuard` (`F-01`): `R2BudgetGuard` adalah penghitung in-memory per proses untuk batas PoC, bukan enforcement persisten lintas instance/retry, bukan penghitung kapasitas bucket aktual, dan bukan jaminan Rp0. Enforcement persisten di PostgreSQL, accounting retry, konkurensi, dan batas direct upload menjadi gate wajib `TASK-020`.
+- Pembacaan dan verifikasi (`F-02`, `F-03`): `promoteStagingToFinal` memeriksa `HeadObject.ContentLength` sebelum download, membaca stream secara bounded (membatalkan stream jika melebihi batas tanpa bergantung pada `Content-Length` saja), lalu memverifikasi ulang bytes, ukuran, magic-byte MIME, dan SHA-256 pada objek final aktual setelah `PutObject` kondisional (`IfNoneMatch: "*"` + `ChecksumSHA256`).
+- Batasan isolasi dan domain (`F-04`): PoC pada bucket `davidatha-dev` membuktikan konektivitas bucket, penolakan akses anonim langsung pada endpoint S3, dan penolakan bucket nonexistent/tak dimiliki. Ini tidak membuktikan isolasi IAM lintas dua bucket eksisting apabila belum ada bucket kedua. Status `r2.dev` public development URL dan custom domain harus tetap nonaktif dan diverifikasi secara operasional di dashboard Cloudflare sebelum rilis; penambahan bucket terpisah memerlukan persetujuan pemilik.
+- Batasan `REV-27` dan cleanup (`F-05`, `F-06`): Cleanup (`cleanupTestPrefix`) dibatasi pada prefix unik PoC dengan pagination penuh, verifikasi nol objek tersisa, dan tidak menelan error. Pengujian `REV-27` membuktikan penolakan grant lama pasca-finalize, mutasi staging di tengah proses finalize, konflik `412/409` pada concurrent finalize, dan pembuatan key `v2` baru. Simulasi kegagalan commit via callback (`onBeforeCommit`) bukan bukti transaksi PostgreSQL aktual; transaksi DB `media_assets`, rekonsiliasi orphan, serta concurrent finalize dengan bytes/versi berbeda menjadi gate integrasi wajib `TASK-020`.
+
 ## 19. Riwayat revisi
 
 | Versi | Tanggal | Perubahan |
@@ -270,3 +279,5 @@ Jalankan pnpm db:generate untuk menghasilkan SQL dan review; pnpm db:migrate tes
 | v0.1.9 | 7 Desember 2026 | Dokumentasikan migration auth lokal, grant operator/runtime, MFA, recovery, dan cara verifikasi disposable. |
 | v0.1.10 | 7 Desember 2026 | Batch 04C: dokumentasikan migration `0003`, least-privilege grants, trusted identity, dan kebijakan rate limiter PostgreSQL (`SEC-01`–`SEC-07`). |
 | v0.1.11 | 8 Desember 2026 | TASK-018: konfigurasi dan rotasi secret HMAC, kelayakan cleanup ledger, serta rekonsiliasi retry. |
+| v0.1.12 | 8 Desember 2026 | TASK-019: dokumentasikan hasil PoC Cloudflare R2 nonproduksi (`davidatha-dev`), `@aws-sdk/client-s3` `3.1185.0`, batas kuota/TTL, dan bukti `REV-18/19/27`. |
+| v0.1.13 | 8 Desember 2026 | TASK-019 remediasi (`F-01`–`F-06`): bounded streaming, post-write final verification, batasan `R2BudgetGuard`, cleanup terverifikasi, dan gate `TASK-020`. |
