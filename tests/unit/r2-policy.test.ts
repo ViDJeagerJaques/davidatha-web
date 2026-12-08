@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { randomUUID } from "node:crypto";
+import { describe, expect, it, vi } from "vitest";
+vi.mock("server-only", () => ({}));
 import {
   detectMagicMimeType,
   MAX_IMAGE_BYTES,
@@ -7,10 +9,15 @@ import {
   POC_BUDGET_LIMITS,
   R2BudgetGuard,
   r2Environment,
+  readBodyBounded,
+  validateAssetId,
+  validatePrefix,
+  validateStagingKeyAssociation,
   validateUploadConstraints,
+  validateVersion,
 } from "../../src/lib/server/r2-storage";
 
-describe("TASK-019 R2 environment, upload constraints, and budget guard", () => {
+describe("TASK-019 R2 environment, upload constraints, bounded streaming, and budget guard", () => {
   it("rejects production/preview and non-allowlisted buckets", () => {
     const valid = {
       APP_ENV: "test",
@@ -25,12 +32,54 @@ describe("TASK-019 R2 environment, upload constraints, and budget guard", () => 
     expect(() => r2Environment({ ...valid, R2_ACCOUNT_ID: "invalid" })).toThrow();
   });
 
+  it("validates assetId, prefix, version, and staging key association", () => {
+    const assetId = randomUUID();
+    const otherAssetId = randomUUID();
+    const validNonce = "0123456789abcdef0123456789abcdef";
+
+    expect(() => validateAssetId("not-a-uuid")).toThrow("INVALID_ASSET_ID");
+    expect(() => validatePrefix("bad/prefix")).toThrow("INVALID_PREFIX");
+    expect(() => validatePrefix("..")).toThrow("INVALID_PREFIX");
+    expect(() => validateVersion(0)).toThrow("INVALID_VERSION");
+    expect(() => validateVersion(1.5)).toThrow("INVALID_VERSION");
+
+    expect(() =>
+      validateStagingKeyAssociation(`task019-poc-${assetId}/staging/${assetId}/${validNonce}`, assetId, `task019-poc-${assetId}`),
+    ).not.toThrow();
+    expect(() =>
+      validateStagingKeyAssociation(`task019-poc-${assetId}/staging/${otherAssetId}/${validNonce}`, assetId, `task019-poc-${assetId}`),
+    ).toThrow("INVALID_STAGING_KEY");
+    expect(() =>
+      validateStagingKeyAssociation(`staging/${assetId}/../escape`, assetId),
+    ).toThrow("INVALID_STAGING_KEY");
+    expect(() =>
+      validateStagingKeyAssociation(`final/${assetId}/${validNonce}`, assetId),
+    ).toThrow("INVALID_STAGING_KEY");
+  });
+
   it("enforces 10 MB image and 25 MB PDF limits plus MIME allowlist", () => {
     expect(validateUploadConstraints("image/png", MAX_IMAGE_BYTES)).toEqual({ ok: true, mimeType: "image/png" });
     expect(validateUploadConstraints("image/png", MAX_IMAGE_BYTES + 1)).toEqual({ ok: false, code: "INVALID_SIZE" });
     expect(validateUploadConstraints("application/pdf", MAX_PDF_BYTES)).toEqual({ ok: true, mimeType: "application/pdf" });
     expect(validateUploadConstraints("application/pdf", MAX_PDF_BYTES + 1)).toEqual({ ok: false, code: "INVALID_SIZE" });
     expect(validateUploadConstraints("text/html", 128)).toEqual({ ok: false, code: "UNSUPPORTED_MIME" });
+  });
+
+  it("aborts bounded stream reading immediately when payload exceeds maxBytes (F-02)", async () => {
+    let cancelled = false;
+    let chunksPulled = 0;
+    const oversizedStream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        chunksPulled += 1;
+        controller.enqueue(new Uint8Array(64));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    await expect(readBodyBounded({ transformToWebStream: () => oversizedStream }, 100)).rejects.toThrow("INVALID_FINAL_SIZE");
+    expect(cancelled).toBe(true);
+    expect(chunksPulled).toBe(2);
   });
 
   it("detects magic-byte signatures and rejects spoofed bytes", () => {

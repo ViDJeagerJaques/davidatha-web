@@ -1,6 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { deflateSync } from "node:zlib";
+import { describe, expect, it, vi } from "vitest";
+vi.mock("server-only", () => ({}));
 import {
   cleanupTestPrefix,
   createR2Client,
@@ -24,32 +26,62 @@ function loadR2ConfigIfAvailable() {
   return r2Environment(process.env);
 }
 
+function crc32(bytes: Uint8Array): number {
+  let crc = 0xffffffff;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit++) {
+      crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+    }
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function pngChunk(type: string, data: Uint8Array): Buffer {
+  const typeBytes = Buffer.from(type, "ascii");
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.byteLength, 0);
+  const crcInput = Buffer.concat([typeBytes, data]);
+  const crcBuf = Buffer.alloc(4);
+  crcBuf.writeUInt32BE(crc32(crcInput), 0);
+  return Buffer.concat([len, typeBytes, data, crcBuf]);
+}
+
+/** Generate a valid, decodable 1x1 RGBA PNG with proper IHDR, IDAT (zlib), and IEND chunks. */
+function buildValidPng(rgba: [number, number, number, number]): Uint8Array {
+  const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(1, 0); // width = 1
+  ihdr.writeUInt32BE(1, 4); // height = 1
+  ihdr[8] = 8; // bit depth = 8
+  ihdr[9] = 6; // color type = RGBA
+  ihdr[10] = 0;
+  ihdr[11] = 0;
+  ihdr[12] = 0;
+  const rawScanline = Buffer.from([0x00, rgba[0], rgba[1], rgba[2], rgba[3]]);
+  const idat = deflateSync(rawScanline);
+  return new Uint8Array(
+    Buffer.concat([signature, pngChunk("IHDR", ihdr), pngChunk("IDAT", idat), pngChunk("IEND", Buffer.alloc(0))]),
+  );
+}
+
 const r2Config = loadR2ConfigIfAvailable();
-
-const SYNTHETIC_PNG_A = new Uint8Array([
-  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
-  0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
-  0x89,
-]);
-
-const SYNTHETIC_PNG_B = new Uint8Array([
-  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
-  0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x02, 0x08, 0x06, 0x00, 0x00, 0x00, 0x72, 0xb6, 0x0d,
-  0x24,
-]);
+const VALID_PNG_A = buildValidPng([16, 48, 128, 255]);
+const VALID_PNG_B = buildValidPng([220, 60, 40, 255]);
 
 describe.skipIf(!r2Config)("TASK-019 Cloudflare R2 staging/final PoC (REV-18/19/27)", () => {
-  it("verifies private bucket isolation, conditional promotion, checksum, and REV-27 scenarios against davidatha-dev", async () => {
+  it("verifies private bucket connectivity, conditional promotion, F-03/F-05/F-06 guarantees against davidatha-dev", async () => {
     const config = r2Config!;
     const client = createR2Client(config);
     const guard = new R2BudgetGuard(POC_BUDGET_LIMITS);
     const runPrefix = `task019-poc-${randomUUID()}`;
+    let primaryError: unknown = null;
 
     try {
-      // 1. Connectivity & bucket isolation
+      // 1. Connectivity on davidatha-dev & nonexistent-bucket negative probe (F-04)
+      // Note: single-bucket probe proves connectivity and unowned-bucket rejection,
+      // not cross-bucket IAM isolation across two existing buckets.
       await verifyBucketConnectivity(client, config.bucket, guard);
-
-      // Token must not access another bucket (e.g., production/unrelated bucket)
       await expect(
         verifyBucketConnectivity(client, "davidatha-prod-nonexistent-isolation-check", guard),
       ).rejects.toThrow();
@@ -62,7 +94,7 @@ describe.skipIf(!r2Config)("TASK-019 Cloudflare R2 staging/final PoC (REV-18/19/
         guard,
         assetId,
         mimeType: "image/png",
-        sizeBytes: SYNTHETIC_PNG_A.byteLength,
+        sizeBytes: VALID_PNG_A.byteLength,
         prefix: runPrefix,
       });
       expect(grant1.stagingKey.startsWith(`${runPrefix}/staging/${assetId}/`)).toBe(true);
@@ -71,17 +103,16 @@ describe.skipIf(!r2Config)("TASK-019 Cloudflare R2 staging/final PoC (REV-18/19/
       const putRes = await fetch(grant1.url, {
         method: "PUT",
         headers: { "content-type": "image/png" },
-        body: SYNTHETIC_PNG_A,
+        body: Buffer.from(VALID_PNG_A),
       });
       expect(putRes.status).toBe(200);
 
-      // Bucket remains private: anonymous direct GET without signature is denied
-      const anonUrl = `${config.endpoint}/${config.bucket}/${grant1.stagingKey}`;
-      const anonRes = await fetch(anonUrl);
-      expect(anonRes.status).toBeGreaterThanOrEqual(400);
-      expect(anonRes.status).toBeLessThan(500);
+      // Bucket remains private on S3 endpoint: anonymous direct GET is denied
+      const anonStagingRes = await fetch(`${config.endpoint}/${config.bucket}/${grant1.stagingKey}`);
+      expect(anonStagingRes.status).toBeGreaterThanOrEqual(400);
+      expect(anonStagingRes.status).toBeLessThan(500);
 
-      // 3. Promote to immutable final key with SHA-256 + IfNoneMatch: "*" (REV-19)
+      // 3. Promote to immutable final key with SHA-256 + IfNoneMatch: "*" + F-03 post-write re-verification (REV-19)
       const promoted = await promoteStagingToFinal({
         client,
         config,
@@ -92,29 +123,70 @@ describe.skipIf(!r2Config)("TASK-019 Cloudflare R2 staging/final PoC (REV-18/19/
         version: 1,
         prefix: runPrefix,
       });
-      const expectedShaA = createHash("sha256").update(SYNTHETIC_PNG_A).digest("hex");
+      const expectedShaA = createHash("sha256").update(VALID_PNG_A).digest("hex");
       expect(promoted.sha256Hex).toBe(expectedShaA);
       expect(promoted.finalKey).toBe(`${runPrefix}/final/${assetId}/v1-${expectedShaA}`);
 
       const finalHead = await headObjectSummary(client, config.bucket, promoted.finalKey, guard);
-      expect(finalHead.ContentLength).toBe(SYNTHETIC_PNG_A.byteLength);
+      expect(finalHead.ContentLength).toBe(VALID_PNG_A.byteLength);
 
-      // Anonymous direct GET on final key is also denied (private bucket)
       const anonFinalRes = await fetch(`${config.endpoint}/${config.bucket}/${promoted.finalKey}`);
       expect(anonFinalRes.status).toBeGreaterThanOrEqual(400);
       expect(anonFinalRes.status).toBeLessThan(500);
 
-      // 4. REV-27 #1: Old upload grant after finalize cannot overwrite final object
+      // 4. REV-27 #1: Old upload grant after finalize cannot alter final object
       const overwriteStaging = await fetch(grant1.url, {
         method: "PUT",
         headers: { "content-type": "image/png" },
-        body: SYNTHETIC_PNG_B,
+        body: Buffer.from(VALID_PNG_B),
       });
       expect(overwriteStaging.status).toBe(200);
       const finalBytesAfterOldGrant = await readObjectBytes(client, config.bucket, promoted.finalKey, guard);
-      expect(Buffer.from(finalBytesAfterOldGrant).equals(Buffer.from(SYNTHETIC_PNG_A))).toBe(true);
+      expect(Buffer.from(finalBytesAfterOldGrant).equals(Buffer.from(VALID_PNG_A))).toBe(true);
 
-      // 5. REV-27 #2 & #3: Concurrent finalize to the same final target -> single valid write (412 on duplicate)
+      // 5. REV-27 #2: Staging modified during finalize (after inspection, before final write)
+      // Final object must still contain the exact inspected PNG A bytes.
+      const assetMidFlight = randomUUID();
+      const grantMidFlight = await createScopedStagingUploadGrant({
+        client,
+        config,
+        guard,
+        assetId: assetMidFlight,
+        mimeType: "image/png",
+        sizeBytes: VALID_PNG_A.byteLength,
+        prefix: runPrefix,
+      });
+      expect(
+        (await fetch(grantMidFlight.url, {
+          method: "PUT",
+          headers: { "content-type": "image/png" },
+          body: Buffer.from(VALID_PNG_A),
+        })).status,
+      ).toBe(200);
+
+      const midFlightPromoted = await promoteStagingToFinal({
+        client,
+        config,
+        guard,
+        assetId: assetMidFlight,
+        stagingKey: grantMidFlight.stagingKey,
+        expectedMimeType: "image/png",
+        version: 1,
+        prefix: runPrefix,
+        onAfterInspect: async () => {
+          const racePut = await fetch(grantMidFlight.url, {
+            method: "PUT",
+            headers: { "content-type": "image/png" },
+            body: Buffer.from(VALID_PNG_B),
+          });
+          expect(racePut.status).toBe(200);
+        },
+      });
+      expect(midFlightPromoted.sha256Hex).toBe(expectedShaA);
+      const midFlightFinalBytes = await readObjectBytes(client, config.bucket, midFlightPromoted.finalKey, guard);
+      expect(Buffer.from(midFlightFinalBytes).equals(Buffer.from(VALID_PNG_A))).toBe(true);
+
+      // 6. REV-27 #3: Concurrent finalize to same final key -> 1 success, 1 precondition conflict (412)
       const assetConcurrent = randomUUID();
       const grantConcurrent = await createScopedStagingUploadGrant({
         client,
@@ -122,14 +194,14 @@ describe.skipIf(!r2Config)("TASK-019 Cloudflare R2 staging/final PoC (REV-18/19/
         guard,
         assetId: assetConcurrent,
         mimeType: "image/png",
-        sizeBytes: SYNTHETIC_PNG_A.byteLength,
+        sizeBytes: VALID_PNG_A.byteLength,
         prefix: runPrefix,
       });
       expect(
         (await fetch(grantConcurrent.url, {
           method: "PUT",
           headers: { "content-type": "image/png" },
-          body: SYNTHETIC_PNG_A,
+          body: Buffer.from(VALID_PNG_A),
         })).status,
       ).toBe(200);
 
@@ -156,11 +228,13 @@ describe.skipIf(!r2Config)("TASK-019 Cloudflare R2 staging/final PoC (REV-18/19/
         }),
       ]);
       const fulfilled = concurrentOutcomes.filter((r) => r.status === "fulfilled");
-      const rejected = concurrentOutcomes.filter((r) => r.status === "rejected");
+      const rejected = concurrentOutcomes.filter((r): r is PromiseRejectedResult => r.status === "rejected");
       expect(fulfilled.length).toBe(1);
       expect(rejected.length).toBe(1);
+      const conflictError = rejected[0].reason as { $metadata?: { httpStatusCode?: number }; name?: string };
+      expect([412, 409]).toContain(conflictError.$metadata?.httpStatusCode);
 
-      // 6. REV-27 #4: DB commit failure after final object creation leaves no verified metadata
+      // 7. REV-27 #4: Simulated DB commit failure boundary (actual PostgreSQL TX is a TASK-020 gate)
       const assetDbFail = randomUUID();
       const grantDbFail = await createScopedStagingUploadGrant({
         client,
@@ -168,14 +242,14 @@ describe.skipIf(!r2Config)("TASK-019 Cloudflare R2 staging/final PoC (REV-18/19/
         guard,
         assetId: assetDbFail,
         mimeType: "image/png",
-        sizeBytes: SYNTHETIC_PNG_B.byteLength,
+        sizeBytes: VALID_PNG_B.byteLength,
         prefix: runPrefix,
       });
       expect(
         (await fetch(grantDbFail.url, {
           method: "PUT",
           headers: { "content-type": "image/png" },
-          body: SYNTHETIC_PNG_B,
+          body: Buffer.from(VALID_PNG_B),
         })).status,
       ).toBe(200);
 
@@ -199,21 +273,21 @@ describe.skipIf(!r2Config)("TASK-019 Cloudflare R2 staging/final PoC (REV-18/19/
       ).rejects.toThrow("Simulated DB commit failure");
       expect(verifiedObjects).toEqual([]);
 
-      // 7. REV-27 #5: Replacing published media creates a new verified final key without mutating v1
+      // 8. REV-27 #5: Replacing published media creates a new verified final key without mutating v1
       const grantReplace = await createScopedStagingUploadGrant({
         client,
         config,
         guard,
         assetId,
         mimeType: "image/png",
-        sizeBytes: SYNTHETIC_PNG_B.byteLength,
+        sizeBytes: VALID_PNG_B.byteLength,
         prefix: runPrefix,
       });
       expect(
         (await fetch(grantReplace.url, {
           method: "PUT",
           headers: { "content-type": "image/png" },
-          body: SYNTHETIC_PNG_B,
+          body: Buffer.from(VALID_PNG_B),
         })).status,
       ).toBe(200);
       const promotedV2 = await promoteStagingToFinal({
@@ -227,16 +301,25 @@ describe.skipIf(!r2Config)("TASK-019 Cloudflare R2 staging/final PoC (REV-18/19/
         prefix: runPrefix,
       });
       expect(promotedV2.finalKey).not.toBe(promoted.finalKey);
-      expect(promotedV2.sha256Hex).toBe(createHash("sha256").update(SYNTHETIC_PNG_B).digest("hex"));
+      expect(promotedV2.sha256Hex).toBe(createHash("sha256").update(VALID_PNG_B).digest("hex"));
 
-      // Verify budget guard stayed well within PoC limits
       const usage = guard.snapshot();
       expect(usage.usedBytes).toBeLessThanOrEqual(POC_BUDGET_LIMITS.maxCapacityBytes);
       expect(usage.classAOps).toBeLessThanOrEqual(POC_BUDGET_LIMITS.maxClassAOps);
       expect(usage.classBOps).toBeLessThanOrEqual(POC_BUDGET_LIMITS.maxClassBOps);
+    } catch (error) {
+      primaryError = error;
+      throw error;
     } finally {
-      await cleanupTestPrefix(client, config.bucket, runPrefix).catch(() => {});
-      client.destroy();
+      try {
+        await cleanupTestPrefix(client, config.bucket, runPrefix);
+      } catch (cleanupError) {
+        if (!primaryError) {
+          throw cleanupError;
+        }
+      } finally {
+        client.destroy();
+      }
     }
   }, 60000);
 });

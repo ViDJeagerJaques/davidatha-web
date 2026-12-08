@@ -1,3 +1,4 @@
+import "server-only";
 import {
   DeleteObjectCommand,
   GetObjectCommand,
@@ -11,7 +12,7 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { createHash, randomBytes } from "node:crypto";
 import { validateEnvironment, type LocalEnvironment } from "./environment.ts";
 
-export const POC_MAX_CAPACITY_BYTES = 100 * 1024 * 1024; // 100 MB
+export const POC_MAX_CAPACITY_BYTES = 100 * 1024 * 1024; // 100 MB (PoC ceiling)
 export const POC_MAX_CLASS_A_PER_DAY = 100;
 export const POC_MAX_CLASS_B_PER_DAY = 1000;
 export const P0_MAX_MEDIA_CAPACITY_BYTES = 2 * 1024 * 1024 * 1024; // 2 GB
@@ -21,6 +22,10 @@ export const PRESIGNED_UPLOAD_TTL_SECONDS = 5 * 60; // 5 minutes
 
 export const ALLOWED_MEDIA_MIME_TYPES = ["image/png", "image/jpeg", "image/webp", "application/pdf"] as const;
 export type AllowedMediaMimeType = (typeof ALLOWED_MEDIA_MIME_TYPES)[number];
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const PREFIX_PATTERN = /^[a-z0-9-]+$/i;
+const STAGING_NONCE_PATTERN = /^[0-9a-f]{32}$/;
 
 export type R2Config = {
   environment: LocalEnvironment;
@@ -71,7 +76,43 @@ export function createR2Client(config: R2Config): S3Client {
   });
 }
 
-export function validateUploadConstraints(mimeType: string, sizeBytes: number): { ok: true; mimeType: AllowedMediaMimeType } | { ok: false; code: "UNSUPPORTED_MIME" | "INVALID_SIZE" } {
+export function validateAssetId(assetId: string): void {
+  if (!UUID_PATTERN.test(assetId)) {
+    throw new Error("INVALID_ASSET_ID");
+  }
+}
+
+export function validatePrefix(prefix: string | undefined): string | undefined {
+  if (prefix === undefined) return undefined;
+  if (!PREFIX_PATTERN.test(prefix)) {
+    throw new Error("INVALID_PREFIX");
+  }
+  return prefix;
+}
+
+export function validateVersion(version: number): void {
+  if (!Number.isInteger(version) || version < 1) {
+    throw new Error("INVALID_VERSION");
+  }
+}
+
+export function validateStagingKeyAssociation(stagingKey: string, assetId: string, prefix?: string): void {
+  validateAssetId(assetId);
+  const safePrefix = validatePrefix(prefix);
+  const expectedBase = `${safePrefix ? `${safePrefix}/` : ""}staging/${assetId}/`;
+  if (!stagingKey.startsWith(expectedBase)) {
+    throw new Error("INVALID_STAGING_KEY");
+  }
+  const nonce = stagingKey.slice(expectedBase.length);
+  if (!STAGING_NONCE_PATTERN.test(nonce)) {
+    throw new Error("INVALID_STAGING_KEY");
+  }
+}
+
+export function validateUploadConstraints(
+  mimeType: string,
+  sizeBytes: number,
+): { ok: true; mimeType: AllowedMediaMimeType } | { ok: false; code: "UNSUPPORTED_MIME" | "INVALID_SIZE" } {
   if (!(ALLOWED_MEDIA_MIME_TYPES as readonly string[]).includes(mimeType)) {
     return { ok: false, code: "UNSUPPORTED_MIME" };
   }
@@ -111,6 +152,47 @@ export function detectMagicMimeType(bytes: Uint8Array): AllowedMediaMimeType | n
   return null;
 }
 
+/**
+ * Read an S3 response body with a strict byte ceiling, cancelling the stream
+ * immediately if the payload exceeds maxBytes (F-02: never trust Content-Length alone).
+ */
+export async function readBodyBounded(
+  body: { transformToWebStream: () => ReadableStream<Uint8Array> },
+  maxBytes: number,
+): Promise<Uint8Array> {
+  const reader = body.transformToWebStream().getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel("Payload exceeded maximum allowed bytes").catch(() => {});
+        throw new Error("INVALID_FINAL_SIZE");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  if (total === 0) {
+    throw new Error("INVALID_FINAL_SIZE");
+  }
+
+  const combined = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return combined;
+}
+
 export type BudgetLimits = {
   maxCapacityBytes: number;
   maxClassAOps: number;
@@ -130,7 +212,9 @@ export const P0_BUDGET_LIMITS: BudgetLimits = {
 };
 
 /**
- * Fail-closed application budget guard to enforce Rp0 free-tier ceilings.
+ * In-memory single-process PoC budget guard (F-01).
+ * NOT persistent across serverless instances, retries, or bucket lifetimes;
+ * persistent PostgreSQL quota/retry/concurrency accounting is a mandatory TASK-020 gate.
  */
 export class R2BudgetGuard {
   private usedBytes = 0;
@@ -178,13 +262,15 @@ export async function createScopedStagingUploadGrant(params: {
   sizeBytes: number;
   prefix?: string;
 }) {
+  validateAssetId(params.assetId);
+  const safePrefix = validatePrefix(params.prefix);
   const constraint = validateUploadConstraints(params.mimeType, params.sizeBytes);
   if (!constraint.ok) {
     throw new Error(`INVALID_UPLOAD: ${constraint.code}`);
   }
   params.guard.consumeClassA(params.sizeBytes);
 
-  const root = params.prefix ? `${params.prefix}/staging` : "staging";
+  const root = safePrefix ? `${safePrefix}/staging` : "staging";
   const nonce = randomBytes(16).toString("hex");
   const stagingKey = `${root}/${params.assetId}/${nonce}`;
 
@@ -214,10 +300,30 @@ export async function promoteStagingToFinal(params: {
   expectedMimeType: AllowedMediaMimeType;
   version: number;
   prefix?: string;
+  onAfterInspect?: (stagingKey: string) => Promise<void>;
   onBeforeCommit?: (finalKey: string, sha256Hex: string) => Promise<void>;
 }) {
-  if (!params.stagingKey.includes("/staging/") && !params.stagingKey.startsWith("staging/")) {
-    throw new Error("INVALID_STAGING_KEY");
+  validateAssetId(params.assetId);
+  validateVersion(params.version);
+  const safePrefix = validatePrefix(params.prefix);
+  validateStagingKeyAssociation(params.stagingKey, params.assetId, safePrefix);
+
+  const maxAllowed = params.expectedMimeType === "application/pdf" ? MAX_PDF_BYTES : MAX_IMAGE_BYTES;
+
+  // F-02: pre-download HEAD size check + bounded streaming read
+  params.guard.consumeClassB();
+  const stagingHead = await params.client.send(
+    new HeadObjectCommand({
+      Bucket: params.config.bucket,
+      Key: params.stagingKey,
+    }),
+  );
+  if (
+    typeof stagingHead.ContentLength !== "number" ||
+    stagingHead.ContentLength <= 0 ||
+    stagingHead.ContentLength > maxAllowed
+  ) {
+    throw new Error("INVALID_FINAL_SIZE");
   }
 
   params.guard.consumeClassB();
@@ -227,17 +333,11 @@ export async function promoteStagingToFinal(params: {
       Key: params.stagingKey,
     }),
   );
-
   if (!response.Body) {
     throw new Error("STAGING_OBJECT_EMPTY");
   }
 
-  const maxAllowed = params.expectedMimeType === "application/pdf" ? MAX_PDF_BYTES : MAX_IMAGE_BYTES;
-  const rawBytes = await response.Body.transformToByteArray();
-  if (rawBytes.byteLength === 0 || rawBytes.byteLength > maxAllowed) {
-    throw new Error("INVALID_FINAL_SIZE");
-  }
-
+  const rawBytes = await readBodyBounded(response.Body, maxAllowed);
   const detectedMime = detectMagicMimeType(rawBytes);
   if (detectedMime !== params.expectedMimeType) {
     throw new Error("MIME_SIGNATURE_MISMATCH");
@@ -245,7 +345,12 @@ export async function promoteStagingToFinal(params: {
 
   const sha256Hex = createHash("sha256").update(rawBytes).digest("hex");
   const sha256Base64 = createHash("sha256").update(rawBytes).digest("base64");
-  const finalRoot = params.prefix ? `${params.prefix}/final` : "final";
+
+  if (params.onAfterInspect) {
+    await params.onAfterInspect(params.stagingKey);
+  }
+
+  const finalRoot = safePrefix ? `${safePrefix}/final` : "final";
   const finalKey = `${finalRoot}/${params.assetId}/v${params.version}-${sha256Hex}`;
 
   params.guard.consumeClassA(rawBytes.byteLength);
@@ -260,6 +365,29 @@ export async function promoteStagingToFinal(params: {
     }),
   );
 
+  // F-03: re-verify the actual persisted final object bytes, size, MIME, and SHA-256
+  params.guard.consumeClassB();
+  const finalResponse = await params.client.send(
+    new GetObjectCommand({
+      Bucket: params.config.bucket,
+      Key: finalKey,
+    }),
+  );
+  if (!finalResponse.Body) {
+    throw new Error("FINAL_OBJECT_VERIFICATION_FAILED");
+  }
+  const finalBytes = await readBodyBounded(finalResponse.Body, maxAllowed);
+  const finalMime = detectMagicMimeType(finalBytes);
+  const finalSha256Hex = createHash("sha256").update(finalBytes).digest("hex");
+  if (
+    finalBytes.byteLength !== rawBytes.byteLength ||
+    Buffer.compare(Buffer.from(finalBytes), Buffer.from(rawBytes)) !== 0 ||
+    finalMime !== detectedMime ||
+    finalSha256Hex !== sha256Hex
+  ) {
+    throw new Error("FINAL_OBJECT_VERIFICATION_FAILED");
+  }
+
   if (params.onBeforeCommit) {
     await params.onBeforeCommit(finalKey, sha256Hex);
   }
@@ -267,8 +395,8 @@ export async function promoteStagingToFinal(params: {
   return {
     finalKey,
     sha256Hex,
-    sizeBytes: rawBytes.byteLength,
-    mimeType: detectedMime,
+    sizeBytes: finalBytes.byteLength,
+    mimeType: finalMime,
   };
 }
 
@@ -282,21 +410,51 @@ export async function headObjectSummary(client: S3Client, bucket: string, key: s
   return client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
 }
 
-export async function readObjectBytes(client: S3Client, bucket: string, key: string, guard: R2BudgetGuard) {
+export async function readObjectBytes(
+  client: S3Client,
+  bucket: string,
+  key: string,
+  guard: R2BudgetGuard,
+  maxBytes: number = MAX_PDF_BYTES,
+) {
   guard.consumeClassB();
   const res = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
   if (!res.Body) throw new Error("EMPTY_OBJECT");
-  return res.Body.transformToByteArray();
+  return readBodyBounded(res.Body, maxBytes);
 }
 
-export async function cleanupTestPrefix(client: S3Client, bucket: string, prefix: string) {
-  if (!prefix.startsWith("task019-poc-")) {
+/**
+ * F-05: Paginated cleanup scoped strictly to a unique PoC test-run prefix.
+ * Verifies all pages are deleted and remaining object count is strictly zero; never swallows errors.
+ */
+export async function cleanupTestPrefix(client: S3Client, bucket: string, prefix: string): Promise<number> {
+  if (!/^task019-poc-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(prefix)) {
     throw new Error("Refusing to clean up non-PoC prefix");
   }
-  const listed = await client.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix }));
-  const keys = (listed.Contents ?? []).map((item) => item.Key).filter((k): k is string => Boolean(k));
-  for (const key of keys) {
-    await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+
+  let deletedCount = 0;
+  let continuationToken: string | undefined;
+  do {
+    const listed = await client.send(
+      new ListObjectsV2Command({
+        Bucket: bucket,
+        Prefix: `${prefix}/`,
+        ContinuationToken: continuationToken,
+      }),
+    );
+    const keys = (listed.Contents ?? []).map((item) => item.Key).filter((k): k is string => Boolean(k));
+    for (const key of keys) {
+      await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+      deletedCount += 1;
+    }
+    continuationToken = listed.IsTruncated ? listed.NextContinuationToken : undefined;
+  } while (continuationToken);
+
+  const verify = await client.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: `${prefix}/` }));
+  const remaining = (verify.Contents ?? []).length;
+  if (remaining !== 0) {
+    throw new Error(`CLEANUP_INCOMPLETE: ${remaining} objects remain under ${prefix}`);
   }
-  return keys.length;
+
+  return deletedCount;
 }
