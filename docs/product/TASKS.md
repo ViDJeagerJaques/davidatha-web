@@ -69,7 +69,7 @@ Estimasi XS/S/M/L relatif terhadap kompleksitas dan review; bukan durasi pasti. 
 | TASK-015 | Core Security | P0 | Implementation | CONDITIONAL | M | TASK-012, TASK-013, TASK-014 | Pengaturan akun dan perubahan password |
 | TASK-016 | Shared CMS | P0 | Implementation | READY | M | TASK-008, TASK-013 | Root/subtype dan transaksi CMS |
 | TASK-017 | Shared CMS | P0 | Implementation | READY | M | TASK-016 | Lifecycle, visibility, preview dan Trash |
-| TASK-018 | Shared CMS | P0 | Implementation | CONDITIONAL | M | TASK-016 | Idempotency dan retry mutation |
+| TASK-018 | Shared CMS | P0 | Implementation | READY | M | TASK-016 | Idempotency dan retry mutation |
 | TASK-019 | Shared CMS | P0 | Verification | CONDITIONAL | M | TASK-005, TASK-006, TASK-013 | Verifikasi R2 staging/final |
 | TASK-020 | Shared CMS | P0 | Implementation | CONDITIONAL | M | TASK-016, TASK-018, TASK-019 | Media upload dan distribusi privat |
 | TASK-021 | Shared CMS | P0 | Implementation | CONDITIONAL | M | TASK-017, TASK-020 | Rich text dan CMS dasar |
@@ -383,10 +383,10 @@ Setiap task membaca AGENTS, task ini, requirement dan bagian domain terkait; per
 - Dependencies: TASK-016
 - Required Reading: [API.md](../../docs/architecture/API.md), [DATABASE.md](../../docs/architecture/DATABASE.md), [DATA_DICTIONARY.md](../../docs/architecture/DATA_DICTIONARY.md); [AGENTS](../../AGENTS.md), [PRD](PRD.md), [TESTING](../quality/TESTING.md). Baca bagian sesuai scope dan AC yang dirujuk.
 - Acceptance Criteria: Retry setelah response hilang tidak menggandakan efek; stale version ditolak.
-- Verification: Concurrent and lost-response integration tests. Gate wajib sesuai TESTING, seluruh hasil awal Not Run.
+- Verification: QA-002, simulasi restart, replay, rollback dan concurrency pada PostgreSQL disposable. Finalize, backup dan restore dibuktikan pada tingkat kontrak. Lihat [bukti TASK-018](../architecture/FOUNDATION_MAPPING.md#implementasi-task-018).
 - Approval: Scope task oleh pemilik; eskalasi sesuai AGENTS
-- Readiness: CONDITIONAL; selesaikan dependency dan DoR
-- Status: Not Started
+- Readiness: READY; dependency dan persetujuan schema, grant serta retensi diverifikasi
+- Status: Ready for Review
 - Effort / Risk: M / Tinggi
 
 ### TASK-019 — Verifikasi R2 staging/final
@@ -1312,7 +1312,7 @@ NFR seluruhnya Proposed / target TBD pada PRD; jangan menetapkan target numerik 
 | REV-07 | TASK-007, TASK-030 | Planned / Pending Verification |
 | REV-09 | TASK-005, TASK-029 | Planned / Pending Verification |
 | REV-11 | TASK-007, TASK-030, TASK-046 | Planned / Pending Verification |
-| REV-12 | TASK-018 | Planned / Pending Verification |
+| REV-12 | TASK-018 | Foundation CMS diverifikasi. Integrasi efek eksternal tetap mengikuti task terkait. |
 | REV-13 | TASK-040, TASK-042 | Planned / Pending Verification |
 | REV-14 | TASK-040, TASK-043 | Planned / Pending Verification |
 | REV-16 | TASK-046, TASK-048 | Planned / Pending Verification |
@@ -1370,3 +1370,4 @@ DoD: approved scope dan AC terpenuhi, gate wajib Pass dengan bukti aktual, N/A h
 | v0.1.2 | Rekonsiliasi bukti acceptance criteria dan status review TASK-059–060. |
 | v0.1.3 | Catat cakupan dan bukti review TASK-016. |
 | v0.1.4 | Catat cakupan dan bukti review TASK-017. |
+| v0.1.5 | Catat cakupan, bukti, dan status review TASK-018. |

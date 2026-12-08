@@ -5,7 +5,7 @@
 | Field | Value |
 |---|---|
 | Document Name | API.md |
-| Version | v0.1.4 |
+| Version | v0.1.5 |
 | Status | Draft — Pending Final Approval |
 | Phase | Phase 04 |
 | Owner | David Atha |
@@ -253,6 +253,24 @@ OP-024 mendukung preview Project yang tersimpan melalui ID, dengan guard FullAdm
 
 Setiap mutasi menggunakan versi awal untuk concurrency check dan menulis audit dalam transaksi yang sama. Jalur Scheduled Publish tetap P2 sesuai DEC-025. Rujukan P1 pada instruksi awal hanya menyatakan pengecualian scheduler dari scope dan tidak mengubah prioritas baseline.
 
+### TASK-018 — Idempotency dan rekonsiliasi mutasi
+
+OP-022, OP-023, dan mutasi lifecycle subset Project teks menerima `idempotencyKey` wajib dengan format `<epoch-ms>.<UUID-v4-lowercase>`. Buat satu key per intent mutasi dan pertahankan key serta input yang sama selama retry. Database mengacu pada waktu server, dengan umur key kurang dari 24 jam dan toleransi maksimal 5 menit di masa depan. Key kedaluwarsa tetap ditolak setelah ledger dibersihkan.
+
+Server menetapkan operation scope (`draft.create`, `draft.update`, atau tindakan `project.*`) dan memperoleh actor dari sesi FullAdmin. Guard same-origin dan authorization berjalan sebelum lookup replay. HMAC-SHA-256 memuat versi format, operation, actor, digest key dan input tervalidasi, termasuk target, versi awal dan konfirmasi distribusi bila relevan. Serialisasi menyortir properti object. Kumpulan ID kategori dan tag dinormalisasi ke urutan tetap. Patch mempertahankan beda antara field dihilangkan dan field yang dihapus dengan null.
+
+PostgreSQL menserialisasi key pada scope tersebut dengan transaction-scoped lock. Mutasi, audit dan hasil minimal `{id, lockVersion}` dicatat dalam satu commit. Retry yang cocok menerima hasil asli tanpa menaikkan versi atau menulis audit lagi. Actor atau input valid yang berbeda pada key dan scope yang sama mendapat `CONFLICT` tanpa hasil lama. Mutation baru dengan versi stale tetap conflict. Key rusak atau kedaluwarsa mendapat `INVALID_INPUT`, dan database atau konfigurasi yang tidak tersedia gagal tertutup. [Konfigurasi dan rotasi HMAC](../development/ENVIRONMENT.md#konfigurasi-idempotency-cms)
+
+Jika respons atau status commit tidak diketahui, simpan key dan input intent awal lalu lakukan retry eksplisit dengan key yang sama setelah koneksi pulih dan sesi sah. Server akan mengembalikan hasil tersimpan atau menjalankan mutasi sekali jika transaksi sebelumnya rollback. Jika key kedaluwarsa, terjadi conflict, atau status ledger setelah pemulihan database tidak dapat dipercaya, cocokkan state dan audit melalui jalur admin sebelum menentukan intent baru. Hindari retry otomatis dengan key baru.
+
+| Operasi eksternal | Identitas dan rekonsiliasi |
+|---|---|
+| OP-051 finalize | Gunakan asset ID, identitas objek final yang diverifikasi server, dan SHA-256 bytes final. Cocokkan metadata serta objek final yang benar-benar terverifikasi sebelum mengembalikan hasil lama. Jika salah satu tidak dapat dipastikan, rekonsiliasi objek dan metadata. Jangan membuat final object kedua secara otomatis. |
+| OP-080 register backup | Gunakan backup ID, scope, dan SHA-256 manifest terverifikasi. Periksa record dan artefak manifest pada target yang sama sebelum mengembalikan hasil lama. Manifest berbeda pada ID/scope sama menghasilkan konflik. |
+| OP-081/082 restore | Periksa status job, manifest, dan keadaan target terisolasi setelah hasil ambigu. Tindakan baru memerlukan pemeriksaan, otorisasi, dan approval yang berlaku. |
+
+Identitas eksternal hanya membuktikan kontrak rekonsiliasi. Transaksi PostgreSQL melindungi mutasi dan ledger CMS. Efek R2 dan backup eksternal memerlukan checkpoint provider, verifikasi artefak, dan prosedur pemulihan di task masing-masing.
+
 ## 15. Revision History
 
 | Version | Date | Change |
@@ -262,3 +280,4 @@ Setiap mutasi menggunakan versi awal untuk concurrency check dan menulis audit d
 | v0.1.2 | 6 Desember 2026 | Label recovery serta reuse operasi pengaturan dan media. |
 | v0.1.3 | 6 Desember 2026 | TASK-002: selaraskan label OP-015 dengan OD-03; mekanisme tetap menunggu verifikasi. |
 | v0.1.4 | 8 Desember 2026 | TASK-017: catat matriks lifecycle, input konfirmasi distribusi, preview dan DTO Project. |
+| v0.1.5 | 8 Desember 2026 | TASK-018: kontrak key, fingerprint, replay, expiry dan identitas eksternal. |

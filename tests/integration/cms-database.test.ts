@@ -1,11 +1,16 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Client, escapeIdentifier } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { validateDatabaseUrl } from "../../src/lib/server/environment";
 import { readPublicProject } from "../../src/lib/server/cms-lifecycle";
+import type { CmsTransaction } from "../../src/lib/server/cms-draft";
+import { isWithinCmsReplayWindow, runCmsMutation } from "../../src/lib/server/cms-idempotency";
+import { contentItems, projects } from "../../src/db/schema";
+import { cmsKey } from "../poc/cms-key";
 import { disposablePostgres } from "../poc/postgres";
 
 vi.mock("server-only", () => ({}));
@@ -63,6 +68,97 @@ describe.skipIf(!pgBin && !disposableCI)("TASK-016 PostgreSQL root/subtype const
   async function project(client: Client, id: string) {
     await client.query("insert into projects(id) values ($1)", [id]);
   }
+
+  async function writeFixtureProject(tx: CmsTransaction, slug: string) {
+    // PostgreSQL defaults fill the other root fields under the narrow INSERT grant.
+    const { rows: [root] } = await tx.execute<{ id: string }>(
+      sql`insert into ${contentItems}(kind, slug) values ('project', ${slug}) returning id`,
+    );
+    await tx.insert(projects).values({ id: root.id });
+    return { id: root.id, lockVersion: 0 };
+  }
+
+  it("deduplicates concurrent writes, a lost response, and a fresh instance with the same key", async () => {
+    const active = randomBytes(32).toString("hex");
+    vi.stubEnv("CMS_IDEMPOTENCY_HMAC_KEY", active);
+    vi.stubEnv("CMS_IDEMPOTENCY_HMAC_VERIFY_KEY", undefined);
+    try {
+      const slug = randomUUID();
+      const identity = { operation: "draft.create" as const, key: cmsKey(), actorRef: "synthetic-admin", input: { slug, title: null } };
+      const write = (tx: CmsTransaction) => writeFixtureProject(tx, slug);
+      // Discard the first response, then retry with a different connection and object field order.
+      await runCmsMutation(drizzle(runtime), identity, write);
+      const reused = { ...identity, input: { title: null, slug } };
+      const [a, b] = await Promise.all([
+        runCmsMutation(drizzle(runtime), reused, write), runCmsMutation(drizzle(concurrent), identity, write),
+      ]);
+      expect(a).toEqual(b);
+      expect((await owner.query("select id from content_items where slug=$1", [slug])).rows).toEqual([{ id: a.id }]);
+      vi.resetModules();
+      const restarted = await import("../../src/lib/server/cms-idempotency");
+      vi.stubEnv("CMS_IDEMPOTENCY_HMAC_KEY", randomBytes(32).toString("hex"));
+      vi.stubEnv("CMS_IDEMPOTENCY_HMAC_VERIFY_KEY", active);
+      expect(await restarted.runCmsMutation(drizzle(concurrent), reused, write)).toEqual(a);
+      vi.stubEnv("CMS_IDEMPOTENCY_HMAC_VERIFY_KEY", undefined);
+      await expect(restarted.runCmsMutation(drizzle(concurrent), reused, write)).rejects.toMatchObject({ code: "CONFLICT" });
+      vi.stubEnv("CMS_IDEMPOTENCY_HMAC_KEY", active);
+      await expect(runCmsMutation(drizzle(runtime), { ...identity, actorRef: "other-actor" }, write)).rejects.toMatchObject({ code: "CONFLICT" });
+      await expect(runCmsMutation(drizzle(runtime), { ...identity, input: { slug: "other-target" } }, write)).rejects.toMatchObject({ code: "CONFLICT" });
+      expect(await runCmsMutation(drizzle(runtime), { ...identity, operation: "draft.update" }, async () => ({ id: a.id, lockVersion: 1 })))
+        .toEqual({ id: a.id, lockVersion: 1 });
+
+      const secondSlug = randomUUID();
+      const race = { ...identity, key: cmsKey(), input: { slug: secondSlug } };
+      const secondWrite = (tx: CmsTransaction) => writeFixtureProject(tx, secondSlug);
+      const duplicates = await Promise.all([
+        runCmsMutation(drizzle(runtime), race, secondWrite), runCmsMutation(drizzle(concurrent), race, secondWrite),
+      ]);
+      expect(duplicates[0]).toEqual(duplicates[1]);
+      expect((await owner.query("select id from content_items where slug=$1", [secondSlug])).rowCount).toBe(1);
+    } finally { vi.unstubAllEnvs(); }
+  });
+
+  it("rolls back an incomplete mutation and rejects expired keys even after cleanup", async () => {
+    vi.stubEnv("CMS_IDEMPOTENCY_HMAC_KEY", randomBytes(32).toString("hex"));
+    vi.stubEnv("CMS_IDEMPOTENCY_HMAC_VERIFY_KEY", undefined);
+    try {
+      const slug = randomUUID();
+      const key = cmsKey();
+      const identity = { key, operation: "draft.create" as const, actorRef: "synthetic-admin", input: { slug } };
+      const noRetry = async () => { throw new Error("Mutation must not run"); };
+      await expect(runCmsMutation(drizzle(runtime), identity, async (tx) => {
+        const { rows: [root] } = await tx.execute<{ id: string }>(
+          sql`insert into ${contentItems}(kind, slug) values ('project', ${slug}) returning id`,
+        );
+        return { id: root.id, lockVersion: 0 }; // Deferred FK aborts the commit and the ledger insert.
+      })).rejects.toMatchObject({ cause: { code: "23503", constraint: "content_items_project_required_fk" } });
+      expect((await owner.query("select id from content_items where slug=$1", [slug])).rowCount).toBe(0);
+      expect((await owner.query("select result_id from cms_mutation_results where key_digest=$1", [
+        createHash("sha256").update(key).digest("hex"),
+      ])).rowCount).toBe(0);
+      const result = await runCmsMutation(drizzle(runtime), identity, (tx) => writeFixtureProject(tx, slug));
+      expect(result.lockVersion).toBe(0);
+      const now = Date.now();
+      expect(isWithinCmsReplayWindow(now - 86_399_999, now)).toBe(true);
+      expect(isWithinCmsReplayWindow(now - 86_400_000, now)).toBe(false);
+      expect(isWithinCmsReplayWindow(now + 300_000, now)).toBe(true);
+      expect(isWithinCmsReplayWindow(now + 300_001, now)).toBe(false);
+      const expired = cmsKey(now - 31 * 86_400_000);
+      const digest = createHash("sha256").update(expired).digest("hex");
+      await owner.query(`insert into cms_mutation_results
+        (operation,key_digest,actor_ref,fingerprint,result_id,result_version,issued_at,created_at)
+        values ('draft.create',$1,'synthetic-admin',$1,$2,0,now()-interval '31 days',now()-interval '31 days')`, [digest, result.id]);
+      await expect(runCmsMutation(drizzle(runtime), { ...identity, key: expired }, noRetry)).rejects.toMatchObject({ code: "INVALID_INPUT" });
+      await owner.query("delete from cms_mutation_results where key_digest=$1", [digest]);
+      for (const invalid of [expired, cmsKey(now + 360_000), `${key}\n`, "invalid"]) {
+        await expect(runCmsMutation(drizzle(runtime), { ...identity, key: invalid }, noRetry)).rejects.toMatchObject({ code: "INVALID_INPUT" });
+      }
+      for (const sql of [
+        "delete from cms_mutation_results where false", "update cms_mutation_results set result_version=1 where false",
+        "truncate cms_mutation_results", "alter table cms_mutation_results disable trigger all",
+      ]) await expect(runtime.query(sql)).rejects.toMatchObject({ code: "42501" });
+    } finally { vi.unstubAllEnvs(); }
+  });
 
   it("requires a subtype at commit and persists an incomplete Draft with defaults", async () => {
     await runtime.query("BEGIN");

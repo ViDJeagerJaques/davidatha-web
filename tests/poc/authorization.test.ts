@@ -16,6 +16,7 @@ import { mutateProjectLifecycle, previewProject } from "../../src/lib/server/cms
 import { grantAuthFixture } from "./auth-test-grants";
 import { authenticatorCode } from "./authenticator";
 import { verifyProjectLifecycle } from "./cms-lifecycle-checks";
+import { cmsKey } from "./cms-key";
 import { disposablePostgres } from "./postgres";
 
 vi.mock("server-only", () => ({}));
@@ -26,6 +27,8 @@ describe.skipIf(!pgBin)("TASK-013 server authorization against disposable Postgr
   it("enforces FullAdmin, rejects partial/expired/revoked sessions, and fails closed when DB is unavailable", async () => {
     const cluster = await disposablePostgres(pgBin!);
     const clients: Client[] = [];
+    vi.stubEnv("CMS_IDEMPOTENCY_HMAC_KEY", randomBytes(32).toString("hex"));
+    vi.stubEnv("CMS_IDEMPOTENCY_HMAC_VERIFY_KEY", undefined);
     try {
       const fixture = await cluster.provision("test");
       const runtime = fixture.login();
@@ -57,7 +60,7 @@ describe.skipIf(!pgBin)("TASK-013 server authorization against disposable Postgr
       const runtimeDb = drizzle(runtime);
       const cmsRequest = (cookie = "", requestOrigin = origin) =>
         new Request(`${origin}/admin/cms`, { method: "POST", headers: { origin: requestOrigin, cookie } });
-      const draftInput = { kind: "project", domainFields: {} };
+      const draftInput = { kind: "project", domainFields: {}, idempotencyKey: cmsKey() };
 
       // 1. Anonymous request is denied (AZT-01 / FR-093)
       const anonResult = await requireFullAdmin(new Headers(), runtimeDb, config);
@@ -142,20 +145,25 @@ describe.skipIf(!pgBin)("TASK-013 server authorization against disposable Postgr
       await fixture.owner.query("update categories set parent_id=id where id=$1", [cycle]);
       await fixture.owner.query("insert into tags(id,name,domain) values($1,'TS','portfolio'),($2,'TS','campus')", [tag, wrongTag]);
       for (const domainFields of [{ categoryIds: [cycle] }, { tagIds: [wrongTag] }, { tagIds: [randomUUID()] }]) {
-        expect(await createDraft(cmsRequest(fullCookie), runtimeDb, config, { kind: "project", domainFields }))
+        expect(await createDraft(cmsRequest(fullCookie), runtimeDb, config, { kind: "project", domainFields, idempotencyKey: cmsKey() }))
           .toEqual({ ok: false, code: "INVALID_INPUT" });
       }
       expect((await fixture.owner.query("select id from content_items where slug is null")).rowCount).toBe(0);
 
-      const created = await createDraft(cmsRequest(fullCookie), runtimeDb, config, {
-        kind: "project", domainFields: { categoryIds: [category], tagIds: [tag] },
-      });
+      const createInput = { kind: "project", domainFields: { categoryIds: [category], tagIds: [tag] }, idempotencyKey: cmsKey() };
+      const created = await createDraft(cmsRequest(fullCookie), runtimeDb, config, createInput);
       expect(created).toMatchObject({ ok: true, lockVersion: 0 });
       if (!created.ok) throw new Error("Expected Draft");
+      expect(await createDraft(cmsRequest(fullCookie), drizzle(secondRuntime), config, {
+        ...createInput, domainFields: { tagIds: [tag], categoryIds: [category], title: null },
+      })).toEqual(created);
+      expect(await createDraft(cmsRequest(fullCookie), runtimeDb, config, {
+        ...createInput, domainFields: { ...createInput.domainFields, title: "Different" },
+      })).toEqual({ ok: false, code: "CONFLICT" });
       expect((await fixture.owner.query("select category_id from content_categories where content_id=$1", [created.id])).rows)
         .toEqual([{ category_id: category }]);
       expect(await updateDraft(cmsRequest(fullCookie), runtimeDb, config, {
-        id: created.id, lockVersion: 0, patch: { summary: "rolled back", tagIds: [wrongTag] },
+        id: created.id, lockVersion: 0, patch: { summary: "rolled back", tagIds: [wrongTag] }, idempotencyKey: cmsKey(),
       })).toEqual({ ok: false, code: "INVALID_INPUT" });
       expect((await fixture.owner.query("select lock_version, summary from content_items join projects using(id) where id=$1", [created.id])).rows)
         .toEqual([{ lock_version: 0, summary: null }]);
@@ -163,7 +171,7 @@ describe.skipIf(!pgBin)("TASK-013 server authorization against disposable Postgr
         .toEqual([{ tag_id: tag }]);
 
       const save = (db: typeof runtimeDb, summary: string) => updateDraft(cmsRequest(fullCookie), db, config, {
-        id: created.id, lockVersion: 0, patch: { summary, tagIds: [] },
+        id: created.id, lockVersion: 0, patch: { summary, tagIds: [] }, idempotencyKey: cmsKey(),
       });
       const saves = await Promise.all([save(runtimeDb, "first"), save(drizzle(secondRuntime), "second")]);
       expect(saves).toContainEqual({ ok: true, id: created.id, lockVersion: 1 });
@@ -185,16 +193,26 @@ describe.skipIf(!pgBin)("TASK-013 server authorization against disposable Postgr
       const expiredCheck = await evaluateAdminSession(new Headers({ cookie: fullCookie }), runtimeDb, config, expiredNow);
       expect(expiredCheck).toEqual({ ok: false, code: "MFA_REQUIRED", status: 403 });
 
+      const replayInput = { kind: "project", domainFields: { slug: "revocation-fixture" }, idempotencyKey: cmsKey() };
+      expect(await createDraft(cmsRequest(fullCookie), runtimeDb, config, replayInput)).toMatchObject({ ok: true });
+      expect(await createDraft(cmsRequest(fullCookie, "https://elsewhere.invalid"), runtimeDb, config, replayInput))
+        .toEqual({ ok: false, code: "INVALID_ORIGIN" });
+
       // 6. Revoked session is rejected (AZT-06 / ST-19)
       await runtimeDb.delete(session).where(eq(session.id, fullResult.actor.sessionId));
       const revokedCheck = await requireFullAdmin(new Headers({ cookie: fullCookie }), runtimeDb, config);
       expect(revokedCheck).toEqual({ ok: false, code: "UNAUTHENTICATED", status: 401 });
+      expect(await createDraft(cmsRequest(fullCookie), runtimeDb, config, replayInput))
+        .toEqual({ ok: false, code: "UNAUTHENTICATED" });
 
       // 7. DB unavailable fails closed
       await runtime.end();
+      expect(await createDraft(cmsRequest(fullCookie), runtimeDb, config, replayInput))
+        .toEqual({ ok: false, code: "AUTH_UNAVAILABLE" });
       const unavailableCheck = await requireFullAdmin(new Headers({ cookie: fullCookie }), runtimeDb, config);
       expect(unavailableCheck).toEqual({ ok: false, code: "AUTH_UNAVAILABLE", status: 503 });
     } finally {
+      vi.unstubAllEnvs();
       await Promise.allSettled(clients.map((c) => c.end()));
       await cluster.close();
     }

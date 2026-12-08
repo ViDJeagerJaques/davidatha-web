@@ -6,6 +6,7 @@ import type { AuthConfig } from "../../src/lib/server/auth-policy";
 import { createDraft, updateDraft } from "../../src/lib/server/cms-draft";
 import { mutateProjectLifecycle, previewProject, readPublicProject } from "../../src/lib/server/cms-lifecycle";
 import type { Visibility } from "../../src/lib/server/content-policy";
+import { cmsKey } from "./cms-key";
 
 type Fixture = {
   db: NodePgDatabase;
@@ -24,12 +25,12 @@ export async function verifyProjectLifecycle(fixture: Fixture) {
   const slug = "lifecycle-fixture";
   const category = randomUUID();
   await owner.query("insert into categories(id,name,domain) values($1,'Lifecycle','portfolio')", [category]);
-  const created = await createDraft(admin, db, config, { kind: "project", domainFields: { slug, categoryIds: [category] } });
+  const created = await createDraft(admin, db, config, { kind: "project", domainFields: { slug, categoryIds: [category] }, idempotencyKey: cmsKey() });
   if (!created.ok) throw new Error("Expected saved Draft");
   const { id } = created;
   const confirm = (action: string, lockVersion: number, visibility: Visibility) => ({ id, action, lockVersion, visibility, confirmed: true });
   const run = (action: string, lockVersion: number, extra: Record<string, unknown> = {}, currentDb = db) =>
-    mutateProjectLifecycle(admin, currentDb, config, { id, action, lockVersion, ...extra });
+    mutateProjectLifecycle(admin, currentDb, config, { id, action, lockVersion, idempotencyKey: cmsKey(), ...extra });
   const publicStatus = async (channel = "direct" as const) => (await readPublicProject(db, slug, channel)).status;
 
   expect(await publicStatus()).toBe(404);
@@ -50,7 +51,7 @@ export async function verifyProjectLifecycle(fixture: Fixture) {
     .toEqual({ ok: false, code: "INVALID_INPUT" });
   expect(await updateDraft(admin, db, config, { id, lockVersion: 0, patch: { publicationStatus: "published" } }))
     .toEqual({ ok: false, code: "INVALID_INPUT" });
-  expect(await updateDraft(admin, db, config, { id, lockVersion: 0, patch: {
+  expect(await updateDraft(admin, db, config, { id, lockVersion: 0, idempotencyKey: cmsKey(), patch: {
     title: "Project", summary: "Public summary", contribution: "Author contribution",
   } })).toEqual({ ok: true, id, lockVersion: 1 });
   expect(await run("visibility", 1, { visibility: "public" })).toEqual({ ok: true, id, lockVersion: 2 });
@@ -64,7 +65,9 @@ export async function verifyProjectLifecycle(fixture: Fixture) {
   ]) {
     expect(await run("publish", 2, { confirmation: invalid })).toEqual({ ok: false, code: "FORBIDDEN" });
   }
-  expect(await run("publish", 2, { confirmation: confirm("publish", 2, "public") })).toEqual({ ok: true, id, lockVersion: 3 });
+  const publish = { confirmation: confirm("publish", 2, "public"), idempotencyKey: cmsKey() };
+  expect(await run("publish", 2, publish)).toEqual({ ok: true, id, lockVersion: 3 });
+  expect(await run("publish", 2, publish, concurrent)).toEqual({ ok: true, id, lockVersion: 3 });
   const published = await readPublicProject(db, slug, "discovery");
   expect(published.status).toBe(200);
   expect(published.headers.get("cache-control")).toContain("no-store");
@@ -97,16 +100,17 @@ export async function verifyProjectLifecycle(fixture: Fixture) {
   expect(await publicStatus()).toBe(200);
 
   const role = escapeIdentifier(runtimeRole);
+  const archiveKey = { idempotencyKey: cmsKey() };
   await owner.query(`REVOKE INSERT ON audit_logs FROM ${role}`);
   try {
-    expect(await run("archive", 6)).toEqual({ ok: false, code: "UPSTREAM_UNAVAILABLE" });
+    expect(await run("archive", 6, archiveKey)).toEqual({ ok: false, code: "UPSTREAM_UNAVAILABLE" });
     expect(await publicStatus()).toBe(200);
     expect((await owner.query("select lock_version from content_items where id=$1", [id])).rows)
       .toEqual([{ lock_version: 6 }]);
   } finally {
     await owner.query(`GRANT INSERT ON audit_logs TO ${role}`);
   }
-  expect(await run("archive", 6)).toEqual({ ok: true, id, lockVersion: 7 });
+  expect(await run("archive", 6, archiveKey)).toEqual({ ok: true, id, lockVersion: 7 });
   expect(await publicStatus()).toBe(404);
   expect(await run("reopen", 7)).toEqual({ ok: true, id, lockVersion: 8 });
   expect(await run("trash", 8)).toEqual({ ok: true, id, lockVersion: 9 });
@@ -126,8 +130,11 @@ export async function verifyProjectLifecycle(fixture: Fixture) {
   expect(await publicStatus()).toBe(404);
   expect(await run("publish", 10, { confirmation: confirm("publish", 2, "public") })).toEqual({ ok: false, code: "FORBIDDEN" });
   const oldConfirmation = confirm("publish", 10, "public");
-  expect(await updateDraft(admin, db, config, { id, lockVersion: 10, patch: { summary: "Material change" } }))
+  const edit = { id, lockVersion: 10, patch: { summary: "Material change" }, idempotencyKey: cmsKey() };
+  expect(await updateDraft(admin, db, config, edit))
     .toEqual({ ok: true, id, lockVersion: 11 });
+  expect(await updateDraft(admin, concurrent, config, edit)).toEqual({ ok: true, id, lockVersion: 11 });
+  expect(await updateDraft(admin, db, config, { ...edit, idempotencyKey: cmsKey() })).toEqual({ ok: false, code: "CONFLICT" });
   expect(await run("publish", 11, { confirmation: oldConfirmation })).toEqual({ ok: false, code: "FORBIDDEN" });
   expect(await publicStatus()).toBe(404);
   expect(await run("publish", 11, { confirmation: confirm("publish", 11, "public") }))
