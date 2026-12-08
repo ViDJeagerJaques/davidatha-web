@@ -43,7 +43,7 @@ export async function disposablePostgres(bin: string) {
   const close = async () => {
     await command("pg_ctl", ["stop", "-D", data, "-m", "fast", "-w"]);
     // The only removal target is the directory allocated by mkdtemp above.
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 });
   };
 
   await writeFile(passwordFile, adminPassword, { mode: 0o600 });

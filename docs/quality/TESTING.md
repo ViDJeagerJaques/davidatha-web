@@ -76,7 +76,7 @@ ID asli ST, AZT, PVT dipertahankan; ID baru menggunakan QA-xxx. Setiap case memu
 | ST-13 | Kiriman invalid atau spam | Tidak terpublikasi, throttling | Not Run |
 | ST-14 | Public menjadi Private | Search/RSS/sitemap/graph/cache terkendali tidak menyajikan konten | Not Run |
 | ST-15 | Runtime mencoba DOM/cookie/network utama | Ditolak, timeout/stop memulihkan UI bila browser responsif | Not Run |
-| ST-16 | Root/subtype mismatch atau stale lockVersion | Rollback atau conflict | Not Run |
+| ST-16 | Root/subtype mismatch atau stale lockVersion | Rollback atau conflict | Pass untuk subset TASK-016 pada PostgreSQL disposable. |
 | ST-17 | Preview memakai production credential | Startup/deployment ditolak | Not Run |
 | ST-18 | Restore backup rusak atau privat | Rusak ditolak, privat tidak menjadi public | Not Run |
 | ST-19 | Expired/revoked/logout session | Protected read/write ditolak | Not Run |
@@ -129,7 +129,7 @@ ID asli ST, AZT, PVT dipertahankan; ID baru menggunakan QA-xxx. Setiap case memu
 
 | ID | Prioritas | Skenario | Expected | Ref | Status |
 |---|---|---|---|---|---|
-| QA-001 | P0 | Root tanpa subtype / subtype salah / dua subtype | Commit ditolak termasuk Draft; rollback seluruh transaksi | REV-02, ST-16 | Not Run |
+| QA-001 | P0 | Root tanpa subtype / subtype salah / dua subtype | Commit ditolak termasuk Draft; rollback seluruh transaksi | REV-02, ST-16 | Pass untuk subset TASK-016 pada PostgreSQL disposable. |
 | QA-002 | P0 | Create draft commit sukses tetapi response hilang, retry | Tidak ada duplikasi atau blind retry; hasil dapat diperiksa | REV-12, OP-022 | Not Run |
 | QA-003 | P0 | Update dengan lockVersion lama | Conflict, data baru tetap utuh | OP-023, ST-16 | Not Run |
 | QA-004 | P0 | Upload grant lama setelah finalize | Final bytes tidak berubah | REV-27 | Not Run |
@@ -235,3 +235,4 @@ Disposition untuk review pemilik: pertahankan ESLint 9.39.5 sementara pada lint 
 | v0.1.5 | 6 Desember 2026 | Catat alternatif ESLint 10 dan batas parity yang masih harus diuji. |
 | v0.1.6 | 6 Desember 2026 | Catat mitigasi ESLint EOL dan keputusan yang diperlukan sebelum release. |
 | v0.1.7 | 8 Desember 2026 | Catat bukti Batch 05 untuk QA-021–023 dan QA-025. |
+| v0.1.8 | 8 Desember 2026 | Catat bukti PostgreSQL disposable TASK-016 untuk ST-16 dan QA-001. |

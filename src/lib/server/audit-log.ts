@@ -13,6 +13,8 @@ export const AUDIT_ACTIONS = [
   "auth.change_password",
   "auth.session_revoke",
   "settings.feature_flags_update",
+  "cms.draft_create",
+  "cms.draft_update",
   "rate_limit.exceeded",
 ] as const;
 

@@ -353,10 +353,10 @@ Setiap task membaca AGENTS, task ini, requirement dan bagian domain terkait; per
 - Dependencies: TASK-008, TASK-013
 - Required Reading: [DATABASE.md](../../docs/architecture/DATABASE.md), [DATA_DICTIONARY.md](../../docs/architecture/DATA_DICTIONARY.md), [API.md](../../docs/architecture/API.md), [ALGORITHMS.md](../../docs/architecture/ALGORITHMS.md); [AGENTS](../../AGENTS.md), [PRD](PRD.md), [TESTING](../quality/TESTING.md). Baca bagian sesuai scope dan AC yang dirujuk.
 - Acceptance Criteria: Tidak ada orphan/wrong/duplicate subtype; gagal commit rollback; draft tidak dipaksa lengkap publikasi.
-- Verification: Integration constraint dan concurrent transaction. Gate wajib sesuai TESTING, seluruh hasil awal Not Run.
+- Verification: Integration constraint, concurrent transaction dan guard FullAdmin dengan PostgreSQL disposable. Lihat [mapping dan bukti TASK-016](../architecture/FOUNDATION_MAPPING.md#implementasi-bertahap-task-016).
 - Approval: Scope task oleh pemilik; eskalasi sesuai AGENTS
-- Readiness: CONDITIONAL; selesaikan dependency dan DoR
-- Status: Not Started
+- Readiness: READY; dependency dan approval skema diverifikasi
+- Status: Ready for Review
 - Effort / Risk: M / Tinggi
 
 ### TASK-017 — Lifecycle, visibility, preview dan Trash
@@ -1368,3 +1368,4 @@ DoD: approved scope dan AC terpenuhi, gate wajib Pass dengan bukti aktual, N/A h
 | v0.1.0 | Backlog awal berdasarkan 27 dokumen; mapping FR/AC dan carry-forward; belum final approval. |
 | v0.1.1 | Backlog 58 task lama + TASK-059–063 serta urutan gate rilis. |
 | v0.1.2 | Rekonsiliasi bukti acceptance criteria dan status review TASK-059–060. |
+| v0.1.3 | Catat cakupan dan bukti review TASK-016. |
