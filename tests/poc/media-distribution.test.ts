@@ -7,7 +7,7 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import type { Client } from "pg";
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-import { contentItems, mediaAssets, mediaUsageBuckets, projects } from "../../src/db/schema";
+import { contentItems, mediaAssets, mediaUsageBuckets, projects, websiteSettings } from "../../src/db/schema";
 import { adminMediaRequest } from "../../src/lib/server/admin-media-http";
 import { authRequest } from "../../src/lib/server/auth-http";
 import { authEnvironment } from "../../src/lib/server/auth-policy";
@@ -119,6 +119,9 @@ describe.skipIf(!pgBin || !r2Config)("TASK-020 media upload, persistent quota, a
 
       const dbA = drizzle(runtimeA);
       const dbB = drizzle(runtimeB);
+      await drizzle(fixture.owner)
+        .insert(websiteSettings)
+        .values({ settingKey: "distribution_hold", value: { active: false } });
 
       // 1. Verify least-privilege DB grants (runtime cannot DELETE media_assets/media_usage_buckets or mutate staging_key)
       await expect(runtimeA.query("DELETE FROM media_assets")).rejects.toMatchObject({ code: "42501" });

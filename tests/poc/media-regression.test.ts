@@ -12,7 +12,7 @@ vi.mock("@aws-sdk/s3-request-presigner", () => ({
   getSignedUrl: async (_client: unknown, cmd: { input: { Bucket: string; Key: string } }, opts: { expiresIn: number }) =>
     `https://presigned.invalid/${cmd.input.Bucket}/${cmd.input.Key}?ttl=${opts.expiresIn}`,
 }));
-import { contentItems, mediaUsageBuckets, projects } from "../../src/db/schema";
+import { contentItems, mediaUsageBuckets, projects, websiteSettings } from "../../src/db/schema";
 import {
   AccountingInconsistencyError,
   dailyScopeKey,
@@ -358,6 +358,53 @@ describe.skipIf(!pgBin)("TASK-020 F-01..F-10 regression tests on disposable Post
       });
       expect(allowedDel.ok).toBe(true);
 
+      // Item 2: Unknown distributionHold fails closed until authoritative website_settings policy state is set
+      expect(
+        await resolveMediaDelivery({
+          db: dbA,
+          r2Client: stub.client,
+          r2Config,
+          mode: "public",
+          assetId: auth1.data.assetId,
+          contentId: projectRow.id,
+          directContextValid: true,
+          requestId: "r-del-unknown-hold",
+        }),
+      ).toEqual({ ok: false, status: 404, code: "NOT_FOUND" });
+
+      await ownerDb
+        .insert(websiteSettings)
+        .values({ settingKey: "distribution_hold", value: { active: true } });
+      expect(
+        await resolveMediaDelivery({
+          db: dbA,
+          r2Client: stub.client,
+          r2Config,
+          mode: "public",
+          assetId: auth1.data.assetId,
+          contentId: projectRow.id,
+          directContextValid: true,
+          requestId: "r-del-active-hold",
+        }),
+      ).toEqual({ ok: false, status: 404, code: "NOT_FOUND" });
+
+      await ownerDb
+        .update(websiteSettings)
+        .set({ value: { active: false } })
+        .where(eq(websiteSettings.settingKey, "distribution_hold"));
+      expect(
+        (await resolveMediaDelivery({
+          db: dbA,
+          r2Client: stub.client,
+          r2Config,
+          mode: "public",
+          assetId: auth1.data.assetId,
+          contentId: projectRow.id,
+          directContextValid: true,
+          requestId: "r-del-cleared-hold",
+        })).ok,
+      ).toBe(true);
+
       // F-08: Uploading bytes exceeding reserved size is rejected
       const smallAuth = await authorizeMediaUpload({
         db: dbA,
@@ -472,7 +519,26 @@ describe.skipIf(!pgBin)("TASK-020 F-01..F-10 regression tests on disposable Post
       expect(failedCleanup.cleanupFailures.length).toBeGreaterThan(0);
       expect(stub.store.has(expectedOrphanFinalKey)).toBe(true);
 
+      // Item 3: Stray orphan final object on a verified asset is cleaned without removing active objectKey
       stub.setFailDelete(false);
+      const strayFinalKey = `final/${auth1.data.assetId}/v99-${"0".repeat(64)}`;
+      stub.store.set(strayFinalKey, VALID_PNG_B);
+
+      // Item 4: Lock is acquired BEFORE external deletion; locked orphan row is skipped without R2 delete
+      await runtimeB.query("BEGIN");
+      await runtimeB.query("SELECT id FROM media_assets WHERE id = $1::uuid FOR UPDATE", [orphanAuth.data.assetId]);
+      const skippedCleanup = await reconcileAndCleanupOrphanMedia({
+        db: dbA,
+        r2Client: stub.client,
+        r2Config,
+        actorUserId: "admin-1",
+        requestId: "r-clean-locked",
+        now: expiredAt,
+      });
+      expect(stub.store.has(expectedOrphanFinalKey)).toBe(true);
+      expect(skippedCleanup.cleanupFailures).toEqual([]);
+      await runtimeB.query("COMMIT");
+
       const [okCleanup1, okCleanup2] = await Promise.all([
         reconcileAndCleanupOrphanMedia({
           db: dbA,
@@ -494,6 +560,8 @@ describe.skipIf(!pgBin)("TASK-020 F-01..F-10 regression tests on disposable Post
       expect(okCleanup1.cleanupFailures).toEqual([]);
       expect(okCleanup2.cleanupFailures).toEqual([]);
       expect(stub.store.has(expectedOrphanFinalKey)).toBe(false);
+      expect(stub.store.has(strayFinalKey)).toBe(false);
+      expect(stub.store.has(`final/${auth1.data.assetId}/v1-${createHash("sha256").update(VALID_PNG_A).digest("hex")}`)).toBe(true);
 
       const [dailyBucket] = await dbA
         .select()

@@ -3,7 +3,7 @@ import { DeleteObjectCommand, ListObjectsV2Command, type S3Client } from "@aws-s
 import { and, desc, eq, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { randomUUID } from "node:crypto";
-import { contentItems, contentMedia, mediaAssets } from "../../db/schema.ts";
+import { contentItems, contentMedia, mediaAssets, websiteSettings } from "../../db/schema.ts";
 import { recordSecurityAudit } from "./audit-log.ts";
 import { CmsIdempotencyError, runCmsMutation } from "./cms-idempotency.ts";
 import {
@@ -391,22 +391,10 @@ export async function finalizeMediaUpload(params: {
       throw new Error("INVALID_FILE_STRUCTURE");
     }
 
-    // Reconcile identity against any previously written final object if retrying after rollback.
-    const reconcile = reconcileExternalMutation(
-      {
-        operation: "media.finalize",
-        assetId: asset.id,
-        finalObjectIdentity: promoted.finalKey,
-        sha256: promoted.sha256Hex,
-      },
-      {
-        operation: "media.finalize",
-        assetId: asset.id,
-        finalObjectIdentity: promoted.finalKey,
-        sha256: promoted.sha256Hex,
-      },
-    );
-    if (reconcile === "conflict") {
+    const safePrefix = validatePrefix(params.prefix);
+    const expectedFinalRoot = safePrefix ? `${safePrefix}/final` : "final";
+    const expectedFinalKey = `${expectedFinalRoot}/${asset.id}/v${asset.lockVersion + 1}-${promoted.sha256Hex}`;
+    if (promoted.finalKey !== expectedFinalKey || promoted.sizeBytes > asset.sizeBytes || promoted.mimeType !== asset.mimeType) {
       return { ok: false, code: "CONFLICT", status: 409 };
     }
   } catch (error) {
@@ -529,6 +517,45 @@ export async function finalizeMediaUpload(params: {
     };
   } catch (error) {
     if (error instanceof CmsIdempotencyError) {
+      if (error.code === "CONFLICT") {
+        // Item 3: If a concurrent finalize won with a different final key, clean up our losing orphan final object.
+        try {
+          const [current] = await params.db
+            .select({
+              id: mediaAssets.id,
+              objectKey: mediaAssets.objectKey,
+              sha256: mediaAssets.sha256,
+              verificationStatus: mediaAssets.verificationStatus,
+            })
+            .from(mediaAssets)
+            .where(eq(mediaAssets.id, asset.id))
+            .limit(1);
+          if (current?.verificationStatus === "verified" && current.objectKey && current.sha256) {
+            const reconcile = reconcileExternalMutation(
+              {
+                operation: "media.finalize",
+                assetId: asset.id,
+                finalObjectIdentity: promoted.finalKey,
+                sha256: promoted.sha256Hex,
+              },
+              {
+                operation: "media.finalize",
+                assetId: current.id,
+                finalObjectIdentity: current.objectKey,
+                sha256: current.sha256,
+              },
+            );
+            if (reconcile === "conflict" && promoted.finalKey !== current.objectKey) {
+              await recordDailyR2Ops(params.db, { classAOps: 1, enforceLimit: false, now }).catch(() => {});
+              await params.r2Client.send(
+                new DeleteObjectCommand({ Bucket: params.r2Config.bucket, Key: promoted.finalKey }),
+              ).catch(() => {});
+            }
+          }
+        } catch {
+          // Leave any uncleaned orphan final object for reconcileAndCleanupOrphanMedia.
+        }
+      }
       return { ok: false, code: error.code, status: error.code === "CONFLICT" ? 409 : 400 };
     }
     if (error instanceof AccountingInconsistencyError || error instanceof MediaQuotaError) {
@@ -667,9 +694,9 @@ export async function listVerifiedPickerAssets(db: NodePgDatabase, limit = 50) {
 }
 
 /**
- * F-04 & F-07: Reconcile expired pending reservations and clean up unreferenced orphan/rejected objects.
- * Discovers any orphaned R2 final/<assetId>/ objects left behind by DB commit failures,
- * locks each asset row against concurrent cleanup, accounts R2 Class A ops, and never deletes referenced assets.
+ * F-04, F-07, Item 3 & Item 4: Reconcile expired pending reservations and clean up unreferenced
+ * orphan/rejected objects as well as stray orphan final objects on verified assets.
+ * Acquires FOR UPDATE SKIP LOCKED and verifies state + content_media references BEFORE any R2 deletion.
  */
 export async function reconcileAndCleanupOrphanMedia(params: {
   db: NodePgDatabase;
@@ -690,83 +717,151 @@ export async function reconcileAndCleanupOrphanMedia(params: {
 
   const candidates = await params.db.execute<{
     id: string;
-    staging_key: string;
-    object_key: string | null;
-    size_bytes: string;
+    verification_status: string;
   }>(sql`
-    SELECT "id", "staging_key", "object_key", "size_bytes"::text
+    SELECT "id", "verification_status"
     FROM "media_assets" m
-    WHERE m."verification_status" IN ('orphan', 'rejected')
+    WHERE (
+      m."verification_status" IN ('orphan', 'rejected')
       AND NOT EXISTS (SELECT 1 FROM "content_media" cm WHERE cm."media_id" = m."id")
+    ) OR (
+      m."verification_status" = 'verified'
+      AND m."object_key" IS NOT NULL
+    )
   `);
 
   let cleanedCount = 0;
   const cleanupFailures: Array<{ assetId: string; key: string; reason: string }> = [];
 
   for (const candidate of candidates.rows) {
-    // Discover both stagingKey, recorded objectKey, and any final/<id>/ objects from partial DB rollback.
-    const keysToDelete = new Set<string>([candidate.staging_key]);
-    if (candidate.object_key) keysToDelete.add(candidate.object_key);
+    // Item 4: Acquire row lock and verify state + references BEFORE any external R2 list/delete.
+    const outcome = await params.db.transaction(async (tx) => {
+      const lockedRows = await tx.execute<{
+        id: string;
+        staging_key: string;
+        object_key: string | null;
+        size_bytes: string;
+        verification_status: string;
+      }>(sql`
+        SELECT "id", "staging_key", "object_key", "size_bytes"::text, "verification_status"
+        FROM "media_assets"
+        WHERE "id" = ${candidate.id}::uuid
+        FOR UPDATE SKIP LOCKED
+      `);
+      const locked = lockedRows.rows[0];
+      if (!locked) {
+        return { cleaned: 0 };
+      }
 
-    const finalPrefix = `${safePrefix ? `${safePrefix}/` : ""}final/${candidate.id}/`;
-    let listedFinalKeys: string[] = [];
-    let listFailed = false;
-    try {
-      await recordDailyR2Ops(params.db, { classAOps: 1, enforceLimit: false, now });
-      const listed = await params.r2Client.send(
-        new ListObjectsV2Command({ Bucket: params.r2Config.bucket, Prefix: finalPrefix }),
-      );
-      listedFinalKeys = (listed.Contents ?? []).map((item) => item.Key).filter((k): k is string => Boolean(k));
-      for (const k of listedFinalKeys) keysToDelete.add(k);
-    } catch (err) {
-      listFailed = true;
-      cleanupFailures.push({
-        assetId: candidate.id,
-        key: finalPrefix,
-        reason: err instanceof Error ? err.message : "R2 list failed",
-      });
-    }
+      const finalPrefix = `${safePrefix ? `${safePrefix}/` : ""}final/${locked.id}/`;
 
-    let itemFailed = listFailed;
-    for (const key of keysToDelete) {
+      if (locked.verification_status === "verified") {
+        if (!locked.object_key) return { cleaned: 0 };
+
+        let strayFinalKeys: string[] = [];
+        try {
+          await recordDailyR2Ops(params.db, { classAOps: 1, enforceLimit: false, now });
+          const listed = await params.r2Client.send(
+            new ListObjectsV2Command({ Bucket: params.r2Config.bucket, Prefix: finalPrefix }),
+          );
+          strayFinalKeys = (listed.Contents ?? [])
+            .map((item) => item.Key)
+            .filter((k): k is string => Boolean(k) && k !== locked.object_key);
+        } catch (err) {
+          cleanupFailures.push({
+            assetId: locked.id,
+            key: finalPrefix,
+            reason: err instanceof Error ? err.message : "R2 list failed",
+          });
+          await recordSecurityAudit(tx, {
+            actorRef: params.actorUserId,
+            action: "media.reconcile_orphan",
+            targetRef: locked.id,
+            requestId: params.requestId,
+            outcome: "failure",
+            metadata: { phase: "verified_stray_list" },
+          });
+          return { cleaned: 0 };
+        }
+
+        if (strayFinalKeys.length === 0) return { cleaned: 0 };
+
+        let strayDeleted = 0;
+        let strayFailed = false;
+        for (const strayKey of strayFinalKeys) {
+          try {
+            await recordDailyR2Ops(params.db, { classAOps: 1, enforceLimit: false, now });
+            await params.r2Client.send(new DeleteObjectCommand({ Bucket: params.r2Config.bucket, Key: strayKey }));
+            strayDeleted += 1;
+          } catch (err) {
+            strayFailed = true;
+            cleanupFailures.push({
+              assetId: locked.id,
+              key: strayKey,
+              reason: err instanceof Error ? err.message : "R2 delete failed",
+            });
+          }
+        }
+        await recordSecurityAudit(tx, {
+          actorRef: params.actorUserId,
+          action: "media.reconcile_orphan",
+          targetRef: locked.id,
+          requestId: params.requestId,
+          outcome: strayFailed ? "failure" : "success",
+          metadata: { strayDeleted },
+        });
+        return { cleaned: strayFailed ? 0 : strayDeleted };
+      }
+
+      if (locked.verification_status !== "orphan" && locked.verification_status !== "rejected") {
+        return { cleaned: 0 };
+      }
+
+      const refCheck = await tx
+        .select({ id: contentMedia.id })
+        .from(contentMedia)
+        .where(eq(contentMedia.mediaId, locked.id))
+        .limit(1);
+      if (refCheck.length > 0) {
+        return { cleaned: 0 };
+      }
+
+      const keysToDelete = new Set<string>([locked.staging_key]);
+      if (locked.object_key) keysToDelete.add(locked.object_key);
+
+      let itemFailed = false;
       try {
         await recordDailyR2Ops(params.db, { classAOps: 1, enforceLimit: false, now });
-        await params.r2Client.send(new DeleteObjectCommand({ Bucket: params.r2Config.bucket, Key: key }));
+        const listed = await params.r2Client.send(
+          new ListObjectsV2Command({ Bucket: params.r2Config.bucket, Prefix: finalPrefix }),
+        );
+        for (const item of listed.Contents ?? []) {
+          if (item.Key) keysToDelete.add(item.Key);
+        }
       } catch (err) {
         itemFailed = true;
         cleanupFailures.push({
-          assetId: candidate.id,
-          key,
-          reason: err instanceof Error ? err.message : "R2 delete failed",
+          assetId: locked.id,
+          key: finalPrefix,
+          reason: err instanceof Error ? err.message : "R2 list failed",
         });
       }
-    }
 
-    if (!itemFailed) {
-      // Lock row inside TX to prevent concurrent cleanup from releasing used_bytes twice (F-07).
-      const finalized = await params.db.transaction(async (tx) => {
-        const lockedRows = await tx.execute<{
-          id: string;
-          object_key: string | null;
-          size_bytes: string;
-          verification_status: string;
-        }>(sql`
-          SELECT "id", "object_key", "size_bytes"::text, "verification_status"
-          FROM "media_assets"
-          WHERE "id" = ${candidate.id}::uuid
-          FOR UPDATE SKIP LOCKED
-        `);
-        const locked = lockedRows.rows[0];
-        if (!locked || (locked.verification_status !== "orphan" && locked.verification_status !== "rejected")) {
-          return false;
+      for (const key of keysToDelete) {
+        try {
+          await recordDailyR2Ops(params.db, { classAOps: 1, enforceLimit: false, now });
+          await params.r2Client.send(new DeleteObjectCommand({ Bucket: params.r2Config.bucket, Key: key }));
+        } catch (err) {
+          itemFailed = true;
+          cleanupFailures.push({
+            assetId: locked.id,
+            key,
+            reason: err instanceof Error ? err.message : "R2 delete failed",
+          });
         }
-        const refCheck = await tx
-          .select({ id: contentMedia.id })
-          .from(contentMedia)
-          .where(eq(contentMedia.mediaId, candidate.id))
-          .limit(1);
-        if (refCheck.length > 0) return false;
+      }
 
+      if (!itemFailed) {
         if (locked.object_key) {
           await releaseUsedBytes(tx, Number(locked.size_bytes), now);
         }
@@ -777,28 +872,30 @@ export async function reconcileAndCleanupOrphanMedia(params: {
             distributionAllowed: false,
             updatedAt: now,
           })
-          .where(eq(mediaAssets.id, candidate.id));
+          .where(eq(mediaAssets.id, locked.id));
 
         await recordSecurityAudit(tx, {
           actorRef: params.actorUserId,
           action: "media.reconcile_orphan",
-          targetRef: candidate.id,
+          targetRef: locked.id,
           requestId: params.requestId,
           outcome: "success",
         });
-        return true;
-      });
-      if (finalized) cleanedCount += 1;
-    } else {
-      await recordSecurityAudit(params.db, {
+        return { cleaned: 1 };
+      }
+
+      await recordSecurityAudit(tx, {
         actorRef: params.actorUserId,
         action: "media.reconcile_orphan",
-        targetRef: candidate.id,
+        targetRef: locked.id,
         requestId: params.requestId,
         outcome: "failure",
         metadata: { failureCount: cleanupFailures.length },
       });
-    }
+      return { cleaned: 0 };
+    });
+
+    cleanedCount += outcome.cleaned;
   }
 
   return { expiredReconciled, cleanedCount, cleanupFailures };
@@ -839,7 +936,27 @@ export async function resolveMediaDelivery(params: {
   }
 
   if (params.mode === "public") {
-    if (!asset.distributionAllowed || params.distributionHold === true) {
+    let authoritativeHold: boolean | null =
+      typeof params.distributionHold === "boolean" ? params.distributionHold : null;
+
+    if (authoritativeHold === null) {
+      try {
+        const [holdSetting] = await params.db
+          .select({ value: websiteSettings.value })
+          .from(websiteSettings)
+          .where(eq(websiteSettings.settingKey, "distribution_hold"))
+          .limit(1);
+        const active = holdSetting?.value?.active;
+        if (typeof active === "boolean") {
+          authoritativeHold = active;
+        }
+      } catch {
+        authoritativeHold = null;
+      }
+    }
+
+    // Item 2: Fail closed when authoritative distributionHold status is unknown or active.
+    if (!asset.distributionAllowed || authoritativeHold !== false) {
       return { ok: false, status: 404, code: "NOT_FOUND" };
     }
 
@@ -877,7 +994,7 @@ export async function resolveMediaDelivery(params: {
         kind: row.kind as ContentKind,
         publicationStatus: row.publicationStatus,
         visibility: row.visibility,
-        distributionHold: params.distributionHold ?? false,
+        distributionHold: authoritativeHold,
       };
       return evaluatePublicContentAccess(node, channel, {
         directContextValid: directValid,

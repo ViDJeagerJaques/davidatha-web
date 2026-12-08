@@ -6,3 +6,4 @@ GRANT INSERT (content_id, media_id, purpose, sort_order) ON public.content_media
 GRANT UPDATE (purpose, sort_order) ON public.content_media TO :"runtime_role";
 GRANT DELETE ON TABLE public.content_media TO :"runtime_role";
 GRANT SELECT, INSERT, UPDATE ON TABLE public.media_usage_buckets TO :"runtime_role";
+GRANT SELECT ON TABLE public.website_settings TO :"runtime_role";
