@@ -5,6 +5,7 @@ import { contentCategories, contentItems, contentTags, projects } from "../../db
 import { recordSecurityAudit } from "./audit-log";
 import type { AuthConfig } from "./auth-policy";
 import { requireFullAdmin } from "./authorization";
+import { runCmsMutation, type ProjectLifecycleAction } from "./cms-idempotency";
 import {
   authorizeCmsMutation, CmsFailure, isCmsId, isInputRecord, isWritableVersion,
   mapCmsFailure, validateProjectTaxonomy, type CmsSaveResult, type CmsTransaction,
@@ -45,12 +46,6 @@ function isSlug(value: unknown): value is string {
   return typeof value === "string" && slugPattern.test(value);
 }
 
-function confirmsDistribution(value: unknown, id: string, lockVersion: number, action: string, visibility: Visibility) {
-  return isInputRecord(value) && Object.keys(value).length === 5 &&
-    value.confirmed === true && value.id === id && value.lockVersion === lockVersion &&
-    value.action === action && value.visibility === visibility;
-}
-
 async function validateStoredRelations(tx: CmsTransaction, id: string) {
   const categoryIds = await tx.select({ id: contentCategories.categoryId }).from(contentCategories).where(eq(contentCategories.contentId, id));
   const tagIds = await tx.select({ id: contentTags.tagId }).from(contentTags).where(eq(contentTags.contentId, id));
@@ -63,7 +58,7 @@ export async function mutateProjectLifecycle(
 ): Promise<CmsSaveResult> {
   const auth = await authorizeCmsMutation(request, db, config);
   if (!auth.ok) return { ok: false, code: auth.code };
-  if (!isInputRecord(input) || Object.keys(input).some((key) => !["id", "lockVersion", "action", "visibility", "confirmation"].includes(key))) {
+  if (!isInputRecord(input) || Object.keys(input).some((key) => !["id", "lockVersion", "action", "visibility", "confirmation", "idempotencyKey"].includes(key))) {
     return { ok: false, code: "INVALID_INPUT" };
   }
   const { id, lockVersion, action, visibility, confirmation } = input;
@@ -72,9 +67,20 @@ export async function mutateProjectLifecycle(
     (action === "visibility" ? !isVisibility(visibility) : Object.hasOwn(input, "visibility"))) {
     return { ok: false, code: "INVALID_INPUT" };
   }
+  let confirmedVisibility: Visibility | undefined;
+  if (Object.hasOwn(input, "confirmation")) {
+    if (!isInputRecord(confirmation) || Object.keys(confirmation).length !== 5 || confirmation.confirmed !== true ||
+      confirmation.id !== id || confirmation.lockVersion !== lockVersion || confirmation.action !== action ||
+      !isVisibility(confirmation.visibility)) return { ok: false, code: "FORBIDDEN" };
+    confirmedVisibility = confirmation.visibility;
+  }
 
   try {
-    return await db.transaction(async (tx) => {
+    const result = await runCmsMutation(db, {
+      operation: `project.${action as ProjectLifecycleAction}`,
+      key: input.idempotencyKey, actorRef: auth.actor.userId,
+      input: { id, lockVersion, visibility: isVisibility(visibility) ? visibility : undefined, confirmedVisibility },
+    }, async (tx) => {
       const scope = and(eq(contentItems.id, id), eq(contentItems.kind, "project"));
       const [root] = await tx.select({
         slug: contentItems.slug, title: contentItems.title, publicationStatus: contentItems.publicationStatus,
@@ -94,7 +100,7 @@ export async function mutateProjectLifecycle(
       const requiresConfirmation = action === "publish" ||
         (action === "visibility" && status === "published" && visibilityRank[destination] > visibilityRank[root.visibility]);
       if (requiresConfirmation) {
-        if (!confirmsDistribution(confirmation, id, lockVersion, action, destination)) throw new CmsFailure("FORBIDDEN");
+        if (confirmedVisibility !== destination) throw new CmsFailure("FORBIDDEN");
         if (!root.title?.trim() || !subtype.summary?.trim() || !subtype.contribution?.trim() ||
           (destination !== "private" && !isSlug(root.slug))) throw new CmsFailure("INVALID_INPUT");
       } else if (Object.hasOwn(input, "confirmation")) {
@@ -122,8 +128,9 @@ export async function mutateProjectLifecycle(
           ...(requiresConfirmation ? { distributionConfirmed: true, confirmedAt: saved.updatedAt.toISOString() } : {}),
         },
       });
-      return { ok: true, id: saved.id, lockVersion: saved.lockVersion };
+      return { id: saved.id, lockVersion: saved.lockVersion };
     });
+    return { ok: true, ...result };
   } catch (error) {
     return mapCmsFailure(error);
   }

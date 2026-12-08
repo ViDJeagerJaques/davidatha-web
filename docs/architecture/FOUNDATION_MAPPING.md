@@ -1,6 +1,6 @@
 # TASK-007 — Pemetaan bertahap untuk review
 
-Version: v0.1.6 — 8 Desember 2026. Status: Draft untuk review; tidak mengubah keputusan produk atau mengklaim schema fisik final. Sumber atribut, PK, FK, nullability, unique, check, indeks dan sensitivitas setiap tabel tetap [DATA_DICTIONARY](DATA_DICTIONARY.md); referensi tersebut bersifat proposal dan memerlukan review semantik REV-03/07. AC dan prioritas mengikuti PRD dan TASKS, bukan ditetapkan ulang di sini.
+Version: v0.1.7 — 8 Desember 2026. Status: Draft untuk review; tidak mengubah keputusan produk atau mengklaim schema fisik final. Sumber atribut, PK, FK, nullability, unique, check, indeks dan sensitivitas setiap tabel tetap [DATA_DICTIONARY](DATA_DICTIONARY.md); referensi tersebut bersifat proposal dan memerlukan review semantik REV-03/07. AC dan prioritas mengikuti PRD dan TASKS, bukan ditetapkan ulang di sini.
 
 | Tahap | Tabel/model | Task dan batas |
 |---|---|---|
@@ -76,6 +76,12 @@ Service lifecycle menggunakan schema dan invariant TASK-016. [Grant runtime](../
 | QA-010, ST-16 dan AZT/PVT yang terkait | PostgreSQL disposable memeriksa restore, audit rollback, concurrency, privilege, matriks status/visibility dan guard FullAdmin. Bukti ini tidak menutup skenario lintas modul. |
 
 [Kontrak input, DTO dan transisi](API.md#implementasi-task-017-untuk-subset-project-teks) · [Reproduksi disposable](#implementasi-bertahap-task-016)
+
+## Implementasi TASK-018
+
+[Migration 0005](../../drizzle/0005_cms_mutation_results.sql) menambah ledger `cms_mutation_results` dengan PK `(operation, key_digest)`. Record hanya menyimpan identitas operasi, actor internal, fingerprint, ID/versi hasil, serta waktu terbit dan pencatatan. Indeks `created_at` mendukung seleksi cleanup administratif. Runtime hanya mendapat SELECT dan INSERT. Migration dan grant diverifikasi pada PostgreSQL disposable.
+
+REV-12 dan QA-002 dibuktikan untuk mutasi CMS subset Project teks melalui simulasi kehilangan respons, replay setelah reload modul dengan koneksi lain, duplikasi paralel, konflik actor/payload/versi, expiry, rollback FK/audit serta penolakan authorization. Kontrak finalize dan backup diuji sebagai identitas dan keputusan rekonsiliasi. TASK-019–021 serta TASK-026/027 tetap memiliki gate integrasi dan pemulihan sendiri. TASK-057 tetap mencakup verifikasi cleanup. [Kontrak retry](API.md#task-018--idempotency-dan-rekonsiliasi-mutasi)
 
 ## Inventaris constraint dari data dictionary
 

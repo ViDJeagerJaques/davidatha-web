@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, foreignKey, index, integer, jsonb, pgEnum, pgTable, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { check, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { PUBLICATION_STATUSES, VISIBILITIES } from "../lib/server/content-policy";
 
 export const categories = pgTable("categories", {
@@ -103,4 +103,22 @@ export const auditLogs = pgTable("audit_logs", {
 }, (table) => [
   index("audit_logs_created_at_idx").on(table.createdAt),
   check("audit_logs_outcome_check", sql`${table.outcome} in ('success', 'failure')`),
+]);
+
+export const cmsMutationResults = pgTable("cms_mutation_results", {
+  operation: text("operation").notNull(),
+  keyDigest: text("key_digest").notNull(),
+  actorRef: text("actor_ref").notNull(),
+  fingerprint: text("fingerprint").notNull(),
+  resultId: uuid("result_id").notNull(),
+  resultVersion: integer("result_version").notNull(),
+  issuedAt: timestamp("issued_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  primaryKey({ columns: [table.operation, table.keyDigest] }),
+  index("cms_mutation_results_created_at_idx").on(table.createdAt),
+  check("cms_mutation_results_key_digest_format", sql`${table.keyDigest} ~ '^[0-9a-f]{64}$'`),
+  check("cms_mutation_results_fingerprint_format", sql`${table.fingerprint} ~ '^[0-9a-f]{64}$'`),
+  check("cms_mutation_results_version_nonnegative", sql`${table.resultVersion} >= 0`),
+  check("cms_mutation_results_scope_nonblank", sql`length(${table.operation}) > 0 and length(${table.actorRef}) > 0`),
 ]);

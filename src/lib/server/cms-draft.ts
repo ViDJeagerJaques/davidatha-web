@@ -5,6 +5,7 @@ import { categories, contentCategories, contentItems, contentTags, projects, tag
 import { recordSecurityAudit } from "./audit-log";
 import type { AuthConfig } from "./auth-policy";
 import { requireFullAdmin, verifySameOriginMutation, type AuthorizationFailureCode } from "./authorization";
+import { CmsIdempotencyError, runCmsMutation } from "./cms-idempotency";
 import { isAllowedContentKind } from "./content-policy";
 
 export type CmsTransaction = Parameters<Parameters<NodePgDatabase["transaction"]>[0]>[0];
@@ -52,7 +53,7 @@ function readDraftFields(value: unknown): DraftFields | undefined {
       case "categoryIds":
       case "tagIds":
         if (!Array.isArray(field) || !field.every(isCmsId) || new Set(field).size !== field.length) return;
-        result[key] = field;
+        result[key] = [...field].sort();
         break;
       default:
         return;
@@ -68,7 +69,7 @@ export class CmsFailure extends Error {
 }
 
 export function mapCmsFailure(error: unknown): Extract<CmsSaveResult, { ok: false }> {
-  if (error instanceof CmsFailure) return { ok: false, code: error.code };
+  if (error instanceof CmsFailure || error instanceof CmsIdempotencyError) return { ok: false, code: error.code };
   const cause = error instanceof Error && error.cause ? error.cause : error;
   const code = typeof cause === "object" && cause !== null && "code" in cause ? cause.code : undefined;
   if (code === "23505" || code === "40001" || code === "40P01") return { ok: false, code: "CONFLICT" };
@@ -131,7 +132,7 @@ async function writeRelations(tx: CmsTransaction, id: string, fields: DraftField
 export async function createDraft(request: Request, db: NodePgDatabase, config: AuthConfig, input: unknown): Promise<CmsSaveResult> {
   const auth = await authorizeCmsMutation(request, db, config);
   if (!auth.ok) return { ok: false, code: auth.code };
-  if (!isInputRecord(input) || Object.keys(input).some((key) => key !== "kind" && key !== "domainFields") ||
+  if (!isInputRecord(input) || Object.keys(input).some((key) => !["kind", "domainFields", "idempotencyKey"].includes(key)) ||
     typeof input.kind !== "string" || !isAllowedContentKind(input.kind) || input.kind !== projectKind) {
     return { ok: false, code: "INVALID_INPUT" };
   }
@@ -139,7 +140,14 @@ export async function createDraft(request: Request, db: NodePgDatabase, config: 
   if (!fields) return { ok: false, code: "INVALID_INPUT" };
 
   try {
-    return await db.transaction(async (tx) => {
+    const result = await runCmsMutation(db, {
+      operation: "draft.create", key: input.idempotencyKey, actorRef: auth.actor.userId,
+      input: {
+        kind: projectKind, title: fields.title ?? null, slug: fields.slug ?? null,
+        summary: fields.summary ?? null, contribution: fields.contribution ?? null,
+        categoryIds: fields.categoryIds ?? [], tagIds: fields.tagIds ?? [],
+      },
+    }, async (tx) => {
       const { rows: [root] } = await tx.execute<{ id: string; lockVersion: number }>(sql`
         insert into ${contentItems} (kind, title, slug)
         values (${projectKind}, ${fields.title ?? null}, ${fields.slug ?? null})
@@ -148,8 +156,9 @@ export async function createDraft(request: Request, db: NodePgDatabase, config: 
       await tx.insert(projects).values({ id: root.id, summary: fields.summary, contribution: fields.contribution });
       await writeRelations(tx, root.id, fields, false);
       await recordSecurityAudit(tx, { action: "cms.draft_create", outcome: "success", actorRef: auth.actor.userId, targetRef: root.id });
-      return { ok: true, ...root };
+      return root;
     });
+    return { ok: true, ...result };
   } catch (error) {
     return mapCmsFailure(error);
   }
@@ -159,7 +168,7 @@ export async function createDraft(request: Request, db: NodePgDatabase, config: 
 export async function updateDraft(request: Request, db: NodePgDatabase, config: AuthConfig, input: unknown): Promise<CmsSaveResult> {
   const auth = await authorizeCmsMutation(request, db, config);
   if (!auth.ok) return { ok: false, code: auth.code };
-  if (!isInputRecord(input) || Object.keys(input).some((key) => key !== "id" && key !== "lockVersion" && key !== "patch")) {
+  if (!isInputRecord(input) || Object.keys(input).some((key) => !["id", "lockVersion", "patch", "idempotencyKey"].includes(key))) {
     return { ok: false, code: "INVALID_INPUT" };
   }
   const { id, lockVersion, patch } = input;
@@ -168,7 +177,9 @@ export async function updateDraft(request: Request, db: NodePgDatabase, config: 
   if (!fields || !Object.keys(fields).length) return { ok: false, code: "INVALID_INPUT" };
 
   try {
-    return await db.transaction(async (tx) => {
+    const result = await runCmsMutation(db, {
+      operation: "draft.update", key: input.idempotencyKey, actorRef: auth.actor.userId, input: { id, lockVersion, fields },
+    }, async (tx) => {
       const scope = and(eq(contentItems.id, id), eq(contentItems.kind, projectKind), eq(contentItems.publicationStatus, "draft"));
       const [root] = await tx.update(contentItems)
         .set({ title: fields.title, slug: fields.slug, updatedAt: sql`now()`, lockVersion: sql`${contentItems.lockVersion} + 1` })
@@ -183,8 +194,9 @@ export async function updateDraft(request: Request, db: NodePgDatabase, config: 
       }
       await writeRelations(tx, id, fields, true);
       await recordSecurityAudit(tx, { action: "cms.draft_update", outcome: "success", actorRef: auth.actor.userId, targetRef: id });
-      return { ok: true, ...root };
+      return root;
     });
+    return { ok: true, ...result };
   } catch (error) {
     return mapCmsFailure(error);
   }

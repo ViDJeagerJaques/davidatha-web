@@ -130,7 +130,7 @@ ID asli ST, AZT, PVT dipertahankan; ID baru menggunakan QA-xxx. Setiap case memu
 | ID | Prioritas | Skenario | Expected | Ref | Status |
 |---|---|---|---|---|---|
 | QA-001 | P0 | Root tanpa subtype / subtype salah / dua subtype | Commit ditolak termasuk Draft; rollback seluruh transaksi | REV-02, ST-16 | Pass untuk subset TASK-016 pada PostgreSQL disposable. |
-| QA-002 | P0 | Create draft commit sukses tetapi response hilang, retry | Tidak ada duplikasi atau blind retry; hasil dapat diperiksa | REV-12, OP-022 | Not Run |
+| QA-002 | P0 | Create draft commit sukses tetapi response hilang, retry | Tidak ada duplikasi atau blind retry; hasil dapat diperiksa | REV-12, OP-022 | Pass untuk subset Project teks pada PostgreSQL disposable. |
 | QA-003 | P0 | Update dengan lockVersion lama | Conflict, data baru tetap utuh | OP-023, ST-16 | Not Run |
 | QA-004 | P0 | Upload grant lama setelah finalize | Final bytes tidak berubah | REV-27 | Not Run |
 | QA-005 | P0 | Staging berubah setelah inspection | Hanya final bytes terverifikasi boleh disajikan | REV-27 | Not Run |
@@ -237,3 +237,4 @@ Disposition untuk review pemilik: pertahankan ESLint 9.39.5 sementara pada lint 
 | v0.1.7 | 8 Desember 2026 | Catat bukti Batch 05 untuk QA-021–023 dan QA-025. |
 | v0.1.8 | 8 Desember 2026 | Catat bukti PostgreSQL disposable TASK-016 untuk ST-16 dan QA-001. |
 | v0.1.9 | 8 Desember 2026 | Catat bukti QA-010 pada PostgreSQL disposable untuk subset Project teks TASK-017. |
+| v0.1.10 | 8 Desember 2026 | Catat bukti QA-002 untuk mutasi CMS dan kontrak rekonsiliasi eksternal TASK-018. |

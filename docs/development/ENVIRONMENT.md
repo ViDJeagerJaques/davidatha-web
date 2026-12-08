@@ -247,6 +247,13 @@ Jalankan pnpm db:generate untuk menghasilkan SQL dan review; pnpm db:migrate tes
   - `admin_settings_mutation` (20 percobaan / 15 menit).
   - *Key derivation:* `<operation>:<sha256_prefix(identity)>`. *Reset:* otomatis saat selisih waktu melewati window (tanpa permanent lockout). *Trade-off:* memakai 1 row lock per bucket pada PostgreSQL (Rp0, konsisten lintas instance) dan fail-closed (HTTP 503) ketika storage tidak tersedia.
 
+### Konfigurasi idempotency CMS
+
+- Sediakan `CMS_IDEMPOTENCY_HMAC_KEY` berupa 32 byte acak dalam 64 karakter hex. Gunakan secret khusus di konfigurasi server yang diabaikan Git. Semua instance dalam satu environment harus memakai key aktif yang sama. Pisahkan nilainya antar-environment dan dari secret autentikasi. Konfigurasi yang tidak valid membuat mutasi CMS gagal tertutup.
+- Untuk rotasi, distribusikan key baru sebagai `CMS_IDEMPOTENCY_HMAC_VERIFY_KEY` pada seluruh instance sementara key lama tetap aktif. Setelah rollout pertama selesai, jadikan key baru aktif dan key lama sebagai secondary. Selama rollout, kedua versi instance dapat memverifikasi hasil dari dua key. Hapus secondary lama setelah 24 jam ditambah toleransi 5 menit sejak instance terakhir berhenti menandatangani dengan key lama. Hindari rotasi bertumpuk dalam window yang sama.
+- Digest idempotency key dan PK tidak berubah saat secret dirotasi. Bila key verifikasi lama hilang, replay atas record yang masih tersimpan gagal dengan conflict. Rekonsiliasi isi dan audit sebelum membuat intent baru. Setelah restore yang mungkin menghilangkan ledger, tahan retry ambigu sampai admin telah memeriksa hasil sebelumnya.
+- Ledger eligible untuk cleanup manual setelah 30 hari dari `created_at`. Penghapusan berada pada operator administratif yang terotorisasi dan harus dicakup pemeriksaan TASK-057. Ini merupakan kebijakan khusus ledger yang telah disetujui untuk TASK-018. Retensi audit/log OD-04 tetap berlaku. Runtime ledger hanya memiliki SELECT dan INSERT. Cleanup produksi belum diverifikasi.
+
 ## 19. Riwayat revisi
 
 | Versi | Tanggal | Perubahan |
@@ -262,3 +269,4 @@ Jalankan pnpm db:generate untuk menghasilkan SQL dan review; pnpm db:migrate tes
 | v0.1.8 | 7 Desember 2026 | Catat keputusan pemilik mengenai expiry sesi, challenge, freshness dan status MFA per sesi. |
 | v0.1.9 | 7 Desember 2026 | Dokumentasikan migration auth lokal, grant operator/runtime, MFA, recovery, dan cara verifikasi disposable. |
 | v0.1.10 | 7 Desember 2026 | Batch 04C: dokumentasikan migration `0003`, least-privilege grants, trusted identity, dan kebijakan rate limiter PostgreSQL (`SEC-01`–`SEC-07`). |
+| v0.1.11 | 8 Desember 2026 | TASK-018: konfigurasi dan rotasi secret HMAC, kelayakan cleanup ledger, serta rekonsiliasi retry. |
