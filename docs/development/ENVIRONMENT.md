@@ -263,6 +263,14 @@ Jalankan pnpm db:generate untuk menghasilkan SQL dan review; pnpm db:migrate tes
 - Batasan isolasi dan domain (`F-04`): PoC pada bucket `davidatha-dev` membuktikan konektivitas bucket, penolakan akses anonim langsung pada endpoint S3, dan penolakan bucket nonexistent/tak dimiliki. Ini tidak membuktikan isolasi IAM lintas dua bucket eksisting apabila belum ada bucket kedua. Status `r2.dev` public development URL dan custom domain harus tetap nonaktif dan diverifikasi secara operasional di dashboard Cloudflare sebelum rilis; penambahan bucket terpisah memerlukan persetujuan pemilik.
 - Batasan `REV-27` dan cleanup (`F-05`, `F-06`): Cleanup (`cleanupTestPrefix`) dibatasi pada prefix unik PoC dengan pagination penuh, verifikasi nol objek tersisa, dan tidak menelan error. Pengujian `REV-27` membuktikan penolakan grant lama pasca-finalize, mutasi staging di tengah proses finalize, konflik `412/409` pada concurrent finalize, dan pembuatan key `v2` baru. Simulasi kegagalan commit via callback (`onBeforeCommit`) bukan bukti transaksi PostgreSQL aktual; transaksi DB `media_assets`, rekonsiliasi orphan, serta concurrent finalize dengan bytes/versi berbeda menjadi gate integrasi wajib `TASK-020`.
 
+### Media upload dan distribusi privat (TASK-020)
+
+- Migration `0006_media_assets_and_quota` menambahkan `media_assets`, `content_media` (`ON DELETE RESTRICT`), dan `media_usage_buckets` (kuota persisten lintas instance: `global:p0_media` untuk `used_bytes`/`reserved_bytes` dan `daily:YYYY-MM-DD` untuk Class A/B ops termasuk accounting retry).
+- Grants runtime ([media-runtime-grants.sql](../../scripts/media-runtime-grants.sql)): `SELECT`, column-level `INSERT`/`UPDATE` pada `media_assets` (tanpa `DELETE` dan tanpa hak ubah `id`/`staging_key`/`grant_expires_at`), `SELECT`/`INSERT`/`UPDATE`/`DELETE` pada `content_media`, serta `SELECT`/`INSERT`/`UPDATE` pada `media_usage_buckets` (tanpa `DELETE`).
+- Route handlers: `POST/GET /api/admin/media` (`OP-050`–`OP-052`, Asset Picker `FR-206`), `GET /api/admin/media/[id]` (`OP-054`), dan `GET /api/media/[id]` (`OP-009`, menegakkan `ALG-010` dengan `Cache-Control: no-store` dan `X-Content-Type-Options: nosniff`).
+- Validasi file ([media-validation.ts](../../src/lib/server/media-validation.ts)) memeriksa magic bytes serta struktur container/chunk/header/trailer (PNG `IHDR`/`IDAT`/`IEND`/CRC/zlib, JPEG `SOI`/`SOF`/`EOI`, WebP `RIFF`/`WEBP`, PDF header/`obj`/`%%EOF`) dan tidak mengklaim cakupan parser spesifikasi penuh.
+- Keterbatasan dan residual gate: isolasi IAM lintas dua bucket eksisting belum dapat dibuktikan dengan satu bucket `davidatha-dev` (residual gate sebelum produksi); `r2.dev` public development URL dan custom domain wajib tetap nonaktif pada dashboard Cloudflare; presigned PUT direct upload tidak dapat ditegakkan oleh server setelah URL diterbitkan dan batas aplikasi bukan hard cap tagihan Cloudflare.
+
 ## 19. Riwayat revisi
 
 | Versi | Tanggal | Perubahan |
@@ -281,3 +289,5 @@ Jalankan pnpm db:generate untuk menghasilkan SQL dan review; pnpm db:migrate tes
 | v0.1.11 | 8 Desember 2026 | TASK-018: konfigurasi dan rotasi secret HMAC, kelayakan cleanup ledger, serta rekonsiliasi retry. |
 | v0.1.12 | 8 Desember 2026 | TASK-019: dokumentasikan hasil PoC Cloudflare R2 nonproduksi (`davidatha-dev`), `@aws-sdk/client-s3` `3.1185.0`, batas kuota/TTL, dan bukti `REV-18/19/27`. |
 | v0.1.13 | 8 Desember 2026 | TASK-019 remediasi (`F-01`–`F-06`): bounded streaming, post-write final verification, batasan `R2BudgetGuard`, cleanup terverifikasi, dan gate `TASK-020`. |
+| v0.1.14 | 8 Desember 2026 | TASK-020: dokumentasikan migration `0006`, `media-runtime-grants.sql`, kuota persisten, validasi struktural, dan residual gate produksi. |
+| v0.1.15 | 8 Desember 2026 | TASK-020 remediasi (`F-01`–`F-10`): replay staging key/TTL tetap, idempotency finalize penuh, `ALG-010` media/parent/hold, rekonsiliasi orphan `final/`, accounting atomik tanpa `GREATEST(0, ...)`, attachment replay/kardinalitas, batas dekompresi PNG 32 MB / 8192 px, dan validasi expiry grant. |

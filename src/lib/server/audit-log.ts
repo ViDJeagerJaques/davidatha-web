@@ -17,6 +17,12 @@ export const AUDIT_ACTIONS = [
   "cms.draft_update",
   "cms.lifecycle",
   "rate_limit.exceeded",
+  "media.authorize_upload",
+  "media.finalize_upload",
+  "media.attach",
+  "media.replace",
+  "media.reconcile_orphan",
+  "media.access_admin",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
