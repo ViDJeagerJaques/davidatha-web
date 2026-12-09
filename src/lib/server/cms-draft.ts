@@ -118,6 +118,36 @@ export async function validateProjectTaxonomy(tx: CmsTransaction, fields: Pick<D
   }
 }
 
+export async function validateMediaAssetsForVisibility(
+  tx: CmsTransaction,
+  assetIds: string[],
+  targetVisibility?: Visibility,
+): Promise<void> {
+  const uniqueIds = [...new Set(assetIds.filter(Boolean))];
+  if (uniqueIds.length === 0) return;
+  const rows = await tx
+    .select({
+      id: mediaAssets.id,
+      verificationStatus: mediaAssets.verificationStatus,
+      distributionAllowed: mediaAssets.distributionAllowed,
+      visibility: mediaAssets.visibility,
+    })
+    .from(mediaAssets)
+    .where(inArray(mediaAssets.id, uniqueIds))
+    .for("share");
+  if (
+    rows.length !== uniqueIds.length ||
+    rows.some(
+      (row) =>
+        row.verificationStatus !== "verified" ||
+        !row.distributionAllowed ||
+        (targetVisibility !== undefined && targetVisibility !== "private" && row.visibility === "private"),
+    )
+  ) {
+    throw new CmsFailure("INVALID_INPUT");
+  }
+}
+
 export async function validateEmbeddedMedia(
   tx: CmsTransaction,
   serializedBody: string | null | undefined,
@@ -130,31 +160,11 @@ export async function validateEmbeddedMedia(
   }
   const assetIds = extractMediaAssetIds(parsed.doc);
   if (assetIds.length === 0) return [];
-  const rows = await tx
-    .select({
-      id: mediaAssets.id,
-      verificationStatus: mediaAssets.verificationStatus,
-      distributionAllowed: mediaAssets.distributionAllowed,
-      visibility: mediaAssets.visibility,
-    })
-    .from(mediaAssets)
-    .where(inArray(mediaAssets.id, assetIds))
-    .for("share");
-  if (
-    rows.length !== assetIds.length ||
-    rows.some(
-      (row) =>
-        row.verificationStatus !== "verified" ||
-        !row.distributionAllowed ||
-        (targetVisibility !== undefined && targetVisibility !== "private" && row.visibility === "private"),
-    )
-  ) {
-    throw new CmsFailure("INVALID_INPUT");
-  }
+  await validateMediaAssetsForVisibility(tx, assetIds, targetVisibility);
   return assetIds;
 }
 
-async function syncEmbeddedMediaLinks(
+export async function syncEmbeddedMediaLinks(
   tx: CmsTransaction,
   contentId: string,
   assetIds: string[],

@@ -11,6 +11,8 @@ export type ProjectLifecycleAction = "publish" | "archive" | "reopen" | "trash" 
 type CmsOperation =
   | "draft.create"
   | "draft.update"
+  | "project.create"
+  | "project.update"
   | `project.${ProjectLifecycleAction}`
   | "media.authorize"
   | "media.finalize"

@@ -49,6 +49,8 @@ describe.skipIf(!pgBin && !disposableCI)("TASK-021 rich text CMS integration on 
       await owner.query(cmsGrants.replaceAll(':"runtime_role"', escapeIdentifier(runtimeRole)));
       const mediaGrants = await readFile("scripts/media-runtime-grants.sql", "utf8");
       await owner.query(mediaGrants.replaceAll(':"runtime_role"', escapeIdentifier(runtimeRole)));
+      const projectGrants = await readFile("scripts/project-runtime-grants.sql", "utf8");
+      await owner.query(projectGrants.replaceAll(':"runtime_role"', escapeIdentifier(runtimeRole)));
       await owner.query(`
         GRANT UPDATE (two_factor_enabled, updated_at) ON "user" TO ${escapeIdentifier(runtimeRole)};
         GRANT SELECT ON "user", account TO ${escapeIdentifier(runtimeRole)};
@@ -75,6 +77,8 @@ describe.skipIf(!pgBin && !disposableCI)("TASK-021 rich text CMS integration on 
       await owner.query(cmsGrants.replaceAll(':"runtime_role"', escapeIdentifier(runtimeRole)));
       const mediaGrants = await readFile("scripts/media-runtime-grants.sql", "utf8");
       await owner.query(mediaGrants.replaceAll(':"runtime_role"', escapeIdentifier(runtimeRole)));
+      const projectGrants = await readFile("scripts/project-runtime-grants.sql", "utf8");
+      await owner.query(projectGrants.replaceAll(':"runtime_role"', escapeIdentifier(runtimeRole)));
       await owner.query(`
         GRANT UPDATE (two_factor_enabled, updated_at) ON "user" TO ${escapeIdentifier(runtimeRole)};
         GRANT SELECT ON "user", account TO ${escapeIdentifier(runtimeRole)};
