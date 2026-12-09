@@ -72,15 +72,36 @@ describe.skipIf(!pgBin && !disposableCI)("TASK-022 Profile & Now integration on 
         GRANT SELECT, INSERT ON audit_logs TO ${escapeIdentifier(runtimeRole)};
         GRANT SELECT, INSERT, UPDATE ON website_settings TO ${escapeIdentifier(runtimeRole)};
       `);
+      // Reset synthetic auth state left by earlier integration files on the shared CI disposable DB.
+      await owner.query(`
+        DELETE FROM auth_recovery_event;
+        DELETE FROM two_factor;
+        DELETE FROM session;
+        DELETE FROM account;
+        DELETE FROM "user";
+        DELETE FROM rate_limit;
+      `);
     }
     await runtime.connect();
     if (operator !== owner) await operator.connect();
   }, 30_000);
 
   afterAll(async () => {
+    if (!pgBin && owner) {
+      await owner
+        .query(`
+          DELETE FROM auth_recovery_event;
+          DELETE FROM two_factor;
+          DELETE FROM session;
+          DELETE FROM account;
+          DELETE FROM "user";
+          DELETE FROM rate_limit;
+        `)
+        .catch(() => {});
+    }
     await Promise.allSettled([runtime?.end(), operator !== owner ? operator?.end() : Promise.resolve(), owner?.end()]);
     await cluster?.close();
-  });
+  }, 30_000);
 
   it("enforces single source of truth, visibility/lifecycle, private CV/certificate rejection, redacted audit, and idempotency", async () => {
     process.env.CMS_IDEMPOTENCY_HMAC_KEY = randomBytes(32).toString("hex");
