@@ -1,7 +1,8 @@
 import "server-only";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
-import { contentCategories, contentItems, contentTags, projects } from "../../db/schema";
+import { contentCategories, contentItems, contentTags, mediaAssets, projects } from "../../db/schema";
+import { extractMediaAssetIds, parseStoredRichText } from "../rich-text";
 import { recordSecurityAudit } from "./audit-log";
 import type { AuthConfig } from "./auth-policy";
 import { requireFullAdmin } from "./authorization";
@@ -149,10 +150,22 @@ export async function previewProject(request: Request, db: NodePgDatabase, confi
     if (!project || !evaluateProtectedContentAccess(auth.actor, { kind: "project", publicationStatus: project.publicationStatus }).allowed) {
       return Response.json({ error: "NOT_FOUND" }, { status: 404, headers: noStore });
     }
+    const assetIds = extractMediaAssetIds(parseStoredRichText(project.body));
+    const mediaMimeById: Record<string, string> = {};
+    if (assetIds.length > 0) {
+      const mediaRows = await db
+        .select({ id: mediaAssets.id, mimeType: mediaAssets.mimeType })
+        .from(mediaAssets)
+        .where(inArray(mediaAssets.id, assetIds));
+      for (const row of mediaRows) {
+        mediaMimeById[row.id] = row.mimeType;
+      }
+    }
     return Response.json({
       id: project.id, kind: "project", slug: project.slug, title: project.title, body: project.body,
       summary: project.summary, contribution: project.contribution, lockVersion: project.lockVersion,
       visibility: project.visibility, publicationStatus: project.publicationStatus, publishedAt: project.publishedAt,
+      mediaMimeById,
     }, { headers: noStore });
   } catch {
     return Response.json({ error: "UPSTREAM_UNAVAILABLE" }, { status: 503, headers: noStore });

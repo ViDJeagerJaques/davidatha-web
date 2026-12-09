@@ -346,6 +346,8 @@ describe.skipIf(!pgBin && !disposableCI)("TASK-021 rich text CMS integration on 
     );
     expect(adminPreview.status).toBe(200);
     expect(adminPreview.headers.get("Cache-Control")).toBe("private, no-store");
+    const previewBody = (await adminPreview.json()) as { mediaMimeById?: Record<string, string> };
+    expect(previewBody.mediaMimeById?.[verifiedId]).toBe("image/png");
 
     // 6. If embedded media becomes orphan/disallowed, publish is rejected
     await drizzle(owner).update(mediaAssets).set({ verificationStatus: "orphan" }).where(eq(mediaAssets.id, verifiedId));

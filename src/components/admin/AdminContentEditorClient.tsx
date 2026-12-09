@@ -38,7 +38,10 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
   const [summary, setSummary] = useState(initialItem.summary ?? "");
   const [contribution, setContribution] = useState(initialItem.contribution ?? "");
   const [bodyDoc, setBodyDoc] = useState<RichTextDoc | null>(() => parseStoredRichText(initialItem.body));
+  const [bodyLoadError, setBodyLoadError] = useState(false);
+  const [bodyEdited, setBodyEdited] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>("clean");
+  const [lifecyclePending, setLifecyclePending] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [previewData, setPreviewData] = useState<{
     title: string | null;
@@ -47,27 +50,46 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
     doc: RichTextDoc | null;
     publicationStatus: string;
     visibility: string;
+    mediaMimeById?: Record<string, string>;
   } | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerLoading, setPickerLoading] = useState(false);
+  const [pickerLoaded, setPickerLoaded] = useState(false);
   const [pickerAssets, setPickerAssets] = useState<PickerAsset[]>([]);
   const [pickerError, setPickerError] = useState<string | null>(null);
-  const [publishConfirm, setPublishConfirm] = useState(false);
-  const [publishVisibility, setPublishVisibility] = useState<"private" | "unlisted" | "public">("private");
+  const [confirmedTarget, setConfirmedTarget] = useState<{ lockVersion: number; visibility: string } | null>(null);
+  const [publishVisibility, setPublishVisibility] = useState<"private" | "unlisted" | "public">(
+    (initialItem.visibility as "private" | "unlisted" | "public") ?? "private",
+  );
+  const [editRevision, setEditRevision] = useState(0);
+  const [savedRevision, setSavedRevision] = useState(0);
   const insertMediaRef = useRef<((assetId: string, alt?: string) => void) | null>(null);
+  const editRevisionRef = useRef(0);
+  const savedRevisionRef = useRef(0);
+  const pickerOpenRef = useRef(false);
+  const pickerRequestIdRef = useRef(0);
+
+  const hasUnsavedChanges =
+    saveState === "dirty" || saveState === "saving" || editRevision !== savedRevision;
+  const isPublishConfirmed =
+    confirmedTarget !== null &&
+    confirmedTarget.lockVersion === item.lockVersion &&
+    confirmedTarget.visibility === item.visibility;
 
   useEffect(() => {
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (saveState === "dirty" || saveState === "saving") {
+      if (hasUnsavedChanges) {
         event.preventDefault();
         event.returnValue = "";
       }
     };
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, [saveState]);
+  }, [hasUnsavedChanges]);
 
   const markDirty = () => {
+    editRevisionRef.current += 1;
+    setEditRevision(editRevisionRef.current);
     setSaveState("dirty");
     setStatusMessage(null);
   };
@@ -78,9 +100,21 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
       setStatusMessage("Konten harus berstatus draft untuk disunting.");
       return;
     }
+    const submittedRevision = editRevisionRef.current;
+    const omitBody = bodyLoadError && !bodyEdited;
     setSaveState("saving");
     setStatusMessage(null);
     try {
+      const patch: Record<string, unknown> = {
+        title: title.trim() || null,
+        slug: slug.trim() || null,
+        summary: summary.trim() || null,
+        contribution: contribution.trim() || null,
+      };
+      if (!omitBody) {
+        patch.body = bodyDoc;
+      }
+
       const response = await fetch(`/api/admin/content/${item.id}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -88,13 +122,7 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
           action: "update",
           lockVersion: item.lockVersion,
           idempotencyKey: `${Date.now()}.${crypto.randomUUID()}`,
-          patch: {
-            title: title.trim() || null,
-            slug: slug.trim() || null,
-            summary: summary.trim() || null,
-            contribution: contribution.trim() || null,
-            body: bodyDoc,
-          },
+          patch,
         }),
       });
       const payload = (await response.json()) as {
@@ -103,7 +131,7 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
         error?: { code: string };
       };
       if (!response.ok || !payload.ok || !payload.data) {
-        setSaveState("error");
+        setSaveState(editRevisionRef.current !== submittedRevision ? "dirty" : "error");
         setStatusMessage(
           payload.error?.code === "CONFLICT"
             ? "Konflik versi (lock_version usang). Muat ulang sebelum menimpa."
@@ -111,6 +139,9 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
         );
         return;
       }
+      savedRevisionRef.current = submittedRevision;
+      setSavedRevision(submittedRevision);
+      setConfirmedTarget(null);
       setItem((prev) => ({
         ...prev,
         lockVersion: payload.data!.lockVersion,
@@ -119,10 +150,15 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
         summary: summary.trim() || null,
         contribution: contribution.trim() || null,
       }));
-      setSaveState("saved");
-      setStatusMessage(`Draf tersimpan (v${payload.data.lockVersion}).`);
+      if (editRevisionRef.current === submittedRevision) {
+        setSaveState("saved");
+        setStatusMessage(`Draf tersimpan (v${payload.data.lockVersion}).`);
+      } else {
+        setSaveState("dirty");
+        setStatusMessage(`Versi v${payload.data.lockVersion} tersimpan, masih ada perubahan baru belum disimpan.`);
+      }
     } catch {
-      setSaveState("error");
+      setSaveState(editRevisionRef.current !== submittedRevision ? "dirty" : "error");
       setStatusMessage("Gagal terhubung ke server saat menyimpan.");
     }
   };
@@ -139,6 +175,7 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
         body?: string | null;
         publicationStatus?: string;
         visibility?: string;
+        mediaMimeById?: Record<string, string>;
         error?: string;
       };
       if (!response.ok || !payload.id) {
@@ -152,6 +189,7 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
         doc: parseStoredRichText(payload.body),
         publicationStatus: payload.publicationStatus ?? item.publicationStatus,
         visibility: payload.visibility ?? item.visibility,
+        mediaMimeById: payload.mediaMimeById,
       });
     } catch {
       setStatusMessage("Gagal terhubung ke server saat memuat preview.");
@@ -159,26 +197,30 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
   };
 
   const handlePublish = async () => {
-    if (!publishConfirm) {
-      setStatusMessage("Centang konfirmasi publikasi terlebih dahulu.");
+    if (hasUnsavedChanges) {
+      setStatusMessage("Simpan perubahan draf terlebih dahulu sebelum mempublikasikan.");
       return;
     }
-    setSaveState("saving");
+    if (!isPublishConfirmed || !confirmedTarget) {
+      setStatusMessage("Centang konfirmasi publikasi untuk versi dan visibilitas saat ini terlebih dahulu.");
+      return;
+    }
+    setLifecyclePending(true);
     setStatusMessage(null);
     try {
       const response = await fetch(`/api/admin/content/${item.id}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          lockVersion: item.lockVersion,
+          lockVersion: confirmedTarget.lockVersion,
           action: "publish",
           idempotencyKey: `${Date.now()}.${crypto.randomUUID()}`,
           confirmation: {
             confirmed: true,
             id: item.id,
-            lockVersion: item.lockVersion,
+            lockVersion: confirmedTarget.lockVersion,
             action: "publish",
-            visibility: item.visibility,
+            visibility: confirmedTarget.visibility,
           },
         }),
       });
@@ -188,25 +230,61 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
         error?: { code: string };
       };
       if (!response.ok || !payload.ok || !payload.data) {
-        setSaveState("error");
         setStatusMessage(`Gagal mempublikasikan (${payload.error?.code ?? response.status}).`);
         return;
       }
+      setConfirmedTarget(null);
       setItem((prev) => ({
         ...prev,
         publicationStatus: "published",
         lockVersion: payload.data!.lockVersion,
       }));
-      setSaveState("saved");
       setStatusMessage(`Dipublikasikan pada v${payload.data.lockVersion}.`);
     } catch {
-      setSaveState("error");
       setStatusMessage("Gagal terhubung ke server saat publikasi.");
+    } finally {
+      setLifecyclePending(false);
+    }
+  };
+
+  const handleArchive = async () => {
+    setLifecyclePending(true);
+    setStatusMessage(null);
+    try {
+      const response = await fetch(`/api/admin/content/${item.id}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          lockVersion: item.lockVersion,
+          action: "archive",
+          idempotencyKey: `${Date.now()}.${crypto.randomUUID()}`,
+        }),
+      });
+      const payload = (await response.json()) as {
+        ok?: boolean;
+        data?: { id: string; lockVersion: number };
+        error?: { code: string };
+      };
+      if (!response.ok || !payload.ok || !payload.data) {
+        setStatusMessage(`Gagal mengarsipkan (${payload.error?.code ?? response.status}).`);
+        return;
+      }
+      setConfirmedTarget(null);
+      setItem((prev) => ({
+        ...prev,
+        publicationStatus: "archived",
+        lockVersion: payload.data!.lockVersion,
+      }));
+      setStatusMessage(`Konten diarsipkan pada v${payload.data.lockVersion}.`);
+    } catch {
+      setStatusMessage("Gagal terhubung ke server saat mengarsipkan.");
+    } finally {
+      setLifecyclePending(false);
     }
   };
 
   const handleVisibilityChange = async () => {
-    setSaveState("saving");
+    setLifecyclePending(true);
     setStatusMessage(null);
     try {
       const response = await fetch(`/api/admin/content/${item.id}`, {
@@ -225,27 +303,41 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
         error?: { code: string };
       };
       if (!response.ok || !payload.ok || !payload.data) {
-        setSaveState("error");
         setStatusMessage(`Gagal mengubah visibilitas (${payload.error?.code ?? response.status}).`);
         return;
       }
+      setConfirmedTarget(null);
       setItem((prev) => ({
         ...prev,
         visibility: publishVisibility,
         lockVersion: payload.data!.lockVersion,
       }));
-      setSaveState("saved");
       setStatusMessage(`Visibilitas diubah ke ${publishVisibility} (v${payload.data.lockVersion}).`);
     } catch {
-      setSaveState("error");
       setStatusMessage("Gagal mengubah visibilitas.");
+    } finally {
+      setLifecyclePending(false);
     }
+  };
+
+  const closeAssetPicker = () => {
+    pickerOpenRef.current = false;
+    pickerRequestIdRef.current += 1;
+    setPickerOpen(false);
+    setPickerLoading(false);
+    setPickerLoaded(false);
+    setPickerAssets([]);
+    setPickerError(null);
   };
 
   const openAssetPicker = async (insertFn: (assetId: string, alt?: string) => void) => {
     insertMediaRef.current = insertFn;
+    pickerOpenRef.current = true;
+    const reqId = ++pickerRequestIdRef.current;
     setPickerOpen(true);
     setPickerLoading(true);
+    setPickerLoaded(false);
+    setPickerAssets([]);
     setPickerError(null);
     try {
       const response = await fetch("/api/admin/media", { cache: "no-store" });
@@ -254,16 +346,24 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
         data?: { assets: PickerAsset[] };
         error?: { code: string };
       };
+      if (!pickerOpenRef.current || pickerRequestIdRef.current !== reqId) return;
       if (!response.ok || !payload.ok || !payload.data) {
         setPickerError(payload.error?.code ?? "Gagal memuat daftar media terverifikasi.");
         setPickerAssets([]);
+        setPickerLoaded(false);
       } else {
         setPickerAssets(payload.data.assets);
+        setPickerLoaded(true);
       }
     } catch {
+      if (!pickerOpenRef.current || pickerRequestIdRef.current !== reqId) return;
       setPickerError("Gagal memuat daftar media.");
+      setPickerAssets([]);
+      setPickerLoaded(false);
     } finally {
-      setPickerLoading(false);
+      if (pickerOpenRef.current && pickerRequestIdRef.current === reqId) {
+        setPickerLoading(false);
+      }
     }
   };
 
@@ -276,6 +376,7 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
   };
 
   const isDraft = item.publicationStatus === "draft";
+  const isPublished = item.publicationStatus === "published";
 
   return (
     <div className="space-y-6">
@@ -364,8 +465,10 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
         <TiptapEditor
           initialDoc={bodyDoc}
           disabled={!isDraft}
+          onBodyLoadErrorChange={setBodyLoadError}
           onChange={(nextDoc) => {
             setBodyDoc(nextDoc);
+            setBodyEdited(true);
             markDirty();
           }}
           onOpenAssetPicker={openAssetPicker}
@@ -419,8 +522,9 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
             </select>
             <button
               type="button"
+              disabled={lifecyclePending}
               onClick={handleVisibilityChange}
-              className="rounded border border-current/30 px-3 py-1 hover:bg-current/5"
+              className="rounded border border-current/30 px-3 py-1 hover:bg-current/5 disabled:opacity-50"
             >
               Ubah visibilitas
             </button>
@@ -428,17 +532,42 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
           <label className="flex items-center gap-2">
             <input
               type="checkbox"
-              checked={publishConfirm}
-              onChange={(e) => setPublishConfirm(e.target.checked)}
+              checked={isPublishConfirmed}
+              disabled={hasUnsavedChanges}
+              onChange={(e) => {
+                if (e.target.checked && !hasUnsavedChanges) {
+                  setConfirmedTarget({ lockVersion: item.lockVersion, visibility: item.visibility });
+                } else {
+                  setConfirmedTarget(null);
+                }
+              }}
             />
-            <span>Saya mengonfirmasi publikasi dan kelayakan distribusi konten ini.</span>
+            <span>
+              Saya mengonfirmasi publikasi dan kelayakan distribusi konten ini (v{item.lockVersion}, {item.visibility}).
+            </span>
           </label>
           <button
             type="button"
+            disabled={lifecyclePending || hasUnsavedChanges || !isPublishConfirmed}
             onClick={handlePublish}
-            className="rounded border border-current px-4 py-1.5 font-medium hover:bg-current/10"
+            className="rounded border border-current px-4 py-1.5 font-medium hover:bg-current/10 disabled:opacity-50"
           >
             Publikasikan
+          </button>
+        </div>
+      ) : null}
+
+      {isPublished ? (
+        <div className="space-y-3 rounded border border-current/15 p-4 text-xs">
+          <h2 className="type-functional text-sm font-semibold">Pengelolaan Konten Terpublikasi</h2>
+          <p className="opacity-80">Konten yang telah dipublikasikan dapat diarsipkan untuk mengembalikan ke status archived.</p>
+          <button
+            type="button"
+            disabled={lifecyclePending}
+            onClick={handleArchive}
+            className="rounded border border-current px-4 py-1.5 font-medium hover:bg-current/10 disabled:opacity-50"
+          >
+            Arsipkan
           </button>
         </div>
       ) : null}
@@ -452,7 +581,7 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
             <h2 className="type-functional text-sm font-semibold">Pilih Media Terverifikasi (TASK-020)</h2>
             <button
               type="button"
-              onClick={() => setPickerOpen(false)}
+              onClick={closeAssetPicker}
               className="rounded border border-current/25 px-2 py-1 text-xs"
             >
               Tutup
@@ -460,28 +589,30 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
           </div>
           {pickerLoading ? <p className="text-xs opacity-75">Memuat daftar aset...</p> : null}
           {pickerError ? <p className="text-xs text-red-600 dark:text-red-400">{pickerError}</p> : null}
-          {!pickerLoading && !pickerError && pickerAssets.length === 0 ? (
+          {pickerLoaded && !pickerLoading && !pickerError && pickerAssets.length === 0 ? (
             <p className="text-xs opacity-80">Belum ada aset media terverifikasi yang diizinkan untuk distribusi.</p>
           ) : null}
-          <ul className="space-y-2">
-            {pickerAssets.map((asset) => (
-              <li key={asset.id} className="flex items-center justify-between gap-2 rounded border border-current/15 p-2 text-xs">
-                <span className="truncate font-mono">
-                  {asset.originalName ?? asset.id} ({asset.mimeType}, {asset.sizeBytes} B)
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    insertMediaRef.current?.(asset.id, asset.originalName ?? undefined);
-                    setPickerOpen(false);
-                  }}
-                  className="rounded border border-current/30 px-2 py-1 font-medium hover:bg-current/5"
-                >
-                  Sisipkan
-                </button>
-              </li>
-            ))}
-          </ul>
+          {pickerLoaded && !pickerLoading && !pickerError && pickerAssets.length > 0 ? (
+            <ul className="space-y-2">
+              {pickerAssets.map((asset) => (
+                <li key={asset.id} className="flex items-center justify-between gap-2 rounded border border-current/15 p-2 text-xs">
+                  <span className="truncate font-mono">
+                    {asset.originalName ?? asset.id} ({asset.mimeType}, {asset.sizeBytes} B)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      insertMediaRef.current?.(asset.id, asset.originalName ?? undefined);
+                      closeAssetPicker();
+                    }}
+                    className="rounded border border-current/30 px-2 py-1 font-medium hover:bg-current/5"
+                  >
+                    Sisipkan
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </section>
       ) : null}
 
@@ -504,7 +635,17 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
           </div>
           <h2 className="type-editorial text-2xl">{previewData.title?.trim() || "(Tanpa judul)"}</h2>
           {previewData.summary ? <p className="text-sm opacity-85">{previewData.summary}</p> : null}
-          <RichTextRenderer doc={previewData.doc} contentId={item.id} previewMode />
+          {previewData.contribution ? (
+            <p className="text-sm">
+              <strong>Kontribusi:</strong> {previewData.contribution}
+            </p>
+          ) : null}
+          <RichTextRenderer
+            doc={previewData.doc}
+            contentId={item.id}
+            previewMode
+            mediaMimeById={previewData.mediaMimeById}
+          />
         </section>
       ) : null}
     </div>

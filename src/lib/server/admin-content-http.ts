@@ -23,6 +23,7 @@ function mapFailureStatus(code: string): number {
       return 409;
     case "RATE_LIMITED":
       return 429;
+    case "AUTH_UNAVAILABLE":
     case "UPSTREAM_UNAVAILABLE":
       return 503;
     default:

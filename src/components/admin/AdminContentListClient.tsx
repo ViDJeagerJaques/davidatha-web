@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 export type ContentListItem = {
   id: string;
@@ -24,21 +24,32 @@ export function AdminContentListClient({ initialItems }: { initialItems: Content
   const [slug, setSlug] = useState("");
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const pendingIntentRef = useRef<{ payloadKey: string; idempotencyKey: string } | null>(null);
 
   const createDraftHandler = async (event: React.FormEvent) => {
     event.preventDefault();
     setCreating(true);
     setError(null);
+    const normalizedTitle = title.trim() || null;
+    const normalizedSlug = slug.trim() || null;
+    const payloadKey = JSON.stringify({ title: normalizedTitle, slug: normalizedSlug });
+    if (!pendingIntentRef.current || pendingIntentRef.current.payloadKey !== payloadKey) {
+      pendingIntentRef.current = {
+        payloadKey,
+        idempotencyKey: `${Date.now()}.${crypto.randomUUID()}`,
+      };
+    }
+    const intentKey = pendingIntentRef.current.idempotencyKey;
     try {
       const response = await fetch("/api/admin/content", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           kind: "project",
-          idempotencyKey: `${Date.now()}.${crypto.randomUUID()}`,
+          idempotencyKey: intentKey,
           domainFields: {
-            title: title.trim() || null,
-            slug: slug.trim() || null,
+            title: normalizedTitle,
+            slug: normalizedSlug,
           },
         }),
       });
@@ -48,10 +59,14 @@ export function AdminContentListClient({ initialItems }: { initialItems: Content
         error?: { code: string };
       };
       if (!response.ok || !payload.ok || !payload.data) {
+        if (response.status >= 400 && response.status < 500) {
+          pendingIntentRef.current = null;
+        }
         setError(payload.error?.code ?? "Gagal membuat draf.");
         setCreating(false);
         return;
       }
+      pendingIntentRef.current = null;
       setItems((prev) => [
         {
           id: payload.data!.id,

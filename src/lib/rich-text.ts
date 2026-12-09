@@ -55,13 +55,20 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   );
 }
 
-/** Rejects dangerous URL schemes; allows http(s) and single-slash relative paths without control chars. */
+const RELATIVE_URL_BASE = "https://placeholder.invalid";
+
+/** Rejects dangerous URL schemes; allows http(s) and same-origin relative paths without control chars. */
 export function isSafeRichTextUrl(raw: unknown): raw is string {
   if (typeof raw !== "string") return false;
   const trimmed = raw.trim();
   if (!trimmed || trimmed.length > 2048 || CONTROL_CHAR_REGEX.test(trimmed)) return false;
   if (trimmed.startsWith("/")) {
-    return !trimmed.startsWith("//");
+    try {
+      const resolved = new URL(trimmed, RELATIVE_URL_BASE);
+      return resolved.origin === RELATIVE_URL_BASE;
+    } catch {
+      return false;
+    }
   }
   try {
     const parsed = new URL(trimmed);
@@ -85,7 +92,7 @@ function validateMark(raw: unknown): RichTextMark | null {
     const keys = Object.keys(raw);
     if (keys.some((k) => k !== "type" && k !== "attrs") || !isPlainRecord(raw.attrs)) return null;
     const attrKeys = Object.keys(raw.attrs);
-    if (attrKeys.some((k) => !["href", "target", "rel", "class"].includes(k))) return null;
+    if (attrKeys.some((k) => !["href", "target", "rel", "class", "title"].includes(k))) return null;
     if (!isSafeRichTextUrl(raw.attrs.href)) return null;
     const href = raw.attrs.href.trim();
     const target = raw.attrs.target === "_blank" ? "_blank" : null;
@@ -121,7 +128,7 @@ function validateNode(
 
   switch (raw.type) {
     case "text": {
-      if (typeof raw.text !== "string" || raw.text.includes("\0")) return null;
+      if (typeof raw.text !== "string" || raw.text.length === 0 || raw.text.includes("\0")) return null;
       counters.textLength += raw.text.length;
       if (counters.textLength > MAX_RICH_TEXT_TEXT_LENGTH) return null;
       if (raw.content !== undefined || raw.attrs !== undefined) return null;
@@ -137,11 +144,21 @@ function validateNode(
       }
       return marks && marks.length > 0 ? { type: "text", text: raw.text, marks } : { type: "text", text: raw.text };
     }
-    case "hardBreak":
+    case "hardBreak": {
+      if (raw.content !== undefined || raw.text !== undefined) return null;
+      if (raw.attrs !== undefined && (!isPlainRecord(raw.attrs) || Object.keys(raw.attrs).length > 0)) return null;
+      if (raw.marks !== undefined) {
+        if (!Array.isArray(raw.marks) || raw.marks.length > 8) return null;
+        for (const m of raw.marks) {
+          if (!validateMark(m)) return null;
+        }
+      }
+      return { type: "hardBreak" };
+    }
     case "horizontalRule": {
       if (raw.content !== undefined || raw.text !== undefined || raw.marks !== undefined) return null;
       if (raw.attrs !== undefined && (!isPlainRecord(raw.attrs) || Object.keys(raw.attrs).length > 0)) return null;
-      return { type: raw.type };
+      return { type: "horizontalRule" };
     }
     case "mediaAsset": {
       if (raw.content !== undefined || raw.text !== undefined || raw.marks !== undefined) return null;

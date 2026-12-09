@@ -107,4 +107,81 @@ describe("TASK-021 rich text AST validation and normalization", () => {
 
     expect(validateRichTextInput("x".repeat(MAX_RICH_TEXT_JSON_BYTES + 1))).toEqual({ ok: false });
   });
+
+  it("handles link title, formatted hardBreak, empty text nodes, and relative URL origin checks", () => {
+    // Finding 1: link title accepted & omitted
+    const titledLink = validateRichTextInput({
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            {
+              type: "text",
+              text: "Tautan",
+              marks: [{ type: "link", attrs: { href: "/projects/demo", title: "Judul Tautan", class: "ext" } }],
+            },
+          ],
+        },
+      ],
+    });
+    expect(titledLink.ok).toBe(true);
+    if (titledLink.ok && titledLink.doc?.content[0]?.type === "paragraph") {
+      const first = titledLink.doc.content[0].content?.[0];
+      expect(first).toEqual({
+        type: "text",
+        text: "Tautan",
+        marks: [{ type: "link", attrs: { href: "/projects/demo" } }],
+      });
+    }
+
+    // Finding 8: hardBreak accepts valid marks & strips them; horizontalRule still rejects marks
+    const pastedBreak = validateRichTextInput({
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "Baris 1" },
+            { type: "hardBreak", marks: [{ type: "bold" }] },
+            { type: "text", text: "Baris 2" },
+          ],
+        },
+      ],
+    });
+    expect(pastedBreak.ok).toBe(true);
+    expect(
+      validateRichTextInput({
+        type: "doc",
+        content: [{ type: "horizontalRule", marks: [{ type: "bold" }] }],
+      }),
+    ).toEqual({ ok: false });
+
+    // Finding 9: empty text node rejected while empty paragraph still normalizes cleanly
+    expect(
+      validateRichTextInput({
+        type: "doc",
+        content: [{ type: "paragraph", content: [{ type: "text", text: "" }] }],
+      }),
+    ).toEqual({ ok: false });
+    expect(
+      validateRichTextInput({
+        type: "doc",
+        content: [{ type: "paragraph", content: [] }],
+      }),
+    ).toEqual({ ok: true, serialized: null, doc: null });
+
+    // Finding 10: relative origin check rejects protocol-relative or backslash-escaped hosts
+    expect(
+      validateRichTextInput({
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [{ type: "text", text: "bad", marks: [{ type: "link", attrs: { href: "/\\evil.example" } }] }],
+          },
+        ],
+      }),
+    ).toEqual({ ok: false });
+  });
 });
