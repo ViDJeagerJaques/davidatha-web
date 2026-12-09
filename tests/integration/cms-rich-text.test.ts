@@ -43,6 +43,18 @@ describe.skipIf(!pgBin && !disposableCI)("TASK-021 rich text CMS integration on 
       await owner.query(cmsGrants.replaceAll(':"runtime_role"', escapeIdentifier(runtimeRole)));
       const mediaGrants = await readFile("scripts/media-runtime-grants.sql", "utf8");
       await owner.query(mediaGrants.replaceAll(':"runtime_role"', escapeIdentifier(runtimeRole)));
+      await owner.query(`
+        GRANT UPDATE (two_factor_enabled, updated_at) ON "user" TO ${escapeIdentifier(runtimeRole)};
+        GRANT SELECT ON "user", account TO ${escapeIdentifier(runtimeRole)};
+        GRANT UPDATE (password, updated_at) ON account TO ${escapeIdentifier(runtimeRole)};
+        GRANT SELECT, INSERT, DELETE ON session TO ${escapeIdentifier(runtimeRole)};
+        GRANT UPDATE (second_factor_at) ON session TO ${escapeIdentifier(runtimeRole)};
+        GRANT SELECT, INSERT, UPDATE, DELETE ON verification TO ${escapeIdentifier(runtimeRole)};
+        GRANT SELECT, INSERT, UPDATE ON two_factor TO ${escapeIdentifier(runtimeRole)};
+        GRANT SELECT, INSERT, UPDATE, DELETE ON rate_limit TO ${escapeIdentifier(runtimeRole)};
+        GRANT SELECT, INSERT ON audit_logs TO ${escapeIdentifier(runtimeRole)};
+        GRANT SELECT, INSERT, UPDATE ON website_settings TO ${escapeIdentifier(runtimeRole)};
+      `);
     } else {
       if (process.env.VERCEL_ENV) throw new Error("Cloud targets disabled");
       for (const key of ["APP_ENV", "DATABASE_URL", "DATABASE_RUNTIME_URL"]) delete process.env[key];
@@ -57,6 +69,18 @@ describe.skipIf(!pgBin && !disposableCI)("TASK-021 rich text CMS integration on 
       await owner.query(cmsGrants.replaceAll(':"runtime_role"', escapeIdentifier(runtimeRole)));
       const mediaGrants = await readFile("scripts/media-runtime-grants.sql", "utf8");
       await owner.query(mediaGrants.replaceAll(':"runtime_role"', escapeIdentifier(runtimeRole)));
+      await owner.query(`
+        GRANT UPDATE (two_factor_enabled, updated_at) ON "user" TO ${escapeIdentifier(runtimeRole)};
+        GRANT SELECT ON "user", account TO ${escapeIdentifier(runtimeRole)};
+        GRANT UPDATE (password, updated_at) ON account TO ${escapeIdentifier(runtimeRole)};
+        GRANT SELECT, INSERT, DELETE ON session TO ${escapeIdentifier(runtimeRole)};
+        GRANT UPDATE (second_factor_at) ON session TO ${escapeIdentifier(runtimeRole)};
+        GRANT SELECT, INSERT, UPDATE, DELETE ON verification TO ${escapeIdentifier(runtimeRole)};
+        GRANT SELECT, INSERT, UPDATE ON two_factor TO ${escapeIdentifier(runtimeRole)};
+        GRANT SELECT, INSERT, UPDATE, DELETE ON rate_limit TO ${escapeIdentifier(runtimeRole)};
+        GRANT SELECT, INSERT ON audit_logs TO ${escapeIdentifier(runtimeRole)};
+        GRANT SELECT, INSERT, UPDATE ON website_settings TO ${escapeIdentifier(runtimeRole)};
+      `);
     }
     await runtime.connect();
     if (operator !== owner) await operator.connect();
@@ -93,6 +117,7 @@ describe.skipIf(!pgBin && !disposableCI)("TASK-021 rich text CMS integration on 
       db,
       config,
     );
+    expect(signIn.status).toBe(200);
     const partialCookie = signIn.headers.getSetCookie().map((c) => c.split(";", 1)[0]).join("; ");
 
     // Partial session cannot preview or list content
@@ -125,6 +150,7 @@ describe.skipIf(!pgBin && !disposableCI)("TASK-021 rich text CMS integration on 
       db,
       config,
     );
+    expect(verifyTotp.status).toBe(200);
     const fullCookie = verifyTotp.headers.getSetCookie().map((c) => c.split(";", 1)[0]).join("; ");
 
     // Empty list returns 0 items (no dummy seed)
