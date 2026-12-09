@@ -13,11 +13,11 @@ test("TASK-022 admin profile enforces FullAdmin and public surfaces show authent
   expect(adminRes.headers()["cache-control"]).toContain("no-store");
 
   await page.goto("/profile");
-  await expect(page.getByRole("heading", { name: "Profil" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Profil", exact: true })).toBeVisible();
 
   await page.goto("/now");
-  await expect(page.getByRole("heading", { name: "Now" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Now", exact: true })).toBeVisible();
 
   await page.goto("/contact");
-  await expect(page.getByRole("heading", { name: "Kontak" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Kontak", exact: true })).toBeVisible();
 });
