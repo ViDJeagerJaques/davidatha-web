@@ -1,14 +1,15 @@
 import "server-only";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
-import { contentCategories, contentItems, contentTags, projects } from "../../db/schema";
+import { contentCategories, contentItems, contentTags, mediaAssets, projects } from "../../db/schema";
+import { extractMediaAssetIds, parseStoredRichText } from "../rich-text";
 import { recordSecurityAudit } from "./audit-log";
 import type { AuthConfig } from "./auth-policy";
 import { requireFullAdmin } from "./authorization";
 import { runCmsMutation, type ProjectLifecycleAction } from "./cms-idempotency";
 import {
   authorizeCmsMutation, CmsFailure, isCmsId, isInputRecord, isWritableVersion,
-  mapCmsFailure, validateProjectTaxonomy, type CmsSaveResult, type CmsTransaction,
+  mapCmsFailure, validateEmbeddedMedia, validateProjectTaxonomy, type CmsSaveResult, type CmsTransaction,
 } from "./cms-draft";
 import {
   evaluateProtectedContentAccess, evaluatePublicContentAccess, VISIBILITIES,
@@ -30,6 +31,7 @@ const projectFields = {
   id: contentItems.id,
   slug: contentItems.slug,
   title: contentItems.title,
+  body: contentItems.body,
   publicationStatus: contentItems.publicationStatus,
   visibility: contentItems.visibility,
   lockVersion: contentItems.lockVersion,
@@ -83,8 +85,8 @@ export async function mutateProjectLifecycle(
     }, async (tx) => {
       const scope = and(eq(contentItems.id, id), eq(contentItems.kind, "project"));
       const [root] = await tx.select({
-        slug: contentItems.slug, title: contentItems.title, publicationStatus: contentItems.publicationStatus,
-        visibility: contentItems.visibility, lockVersion: contentItems.lockVersion,
+        slug: contentItems.slug, title: contentItems.title, body: contentItems.body,
+        publicationStatus: contentItems.publicationStatus, visibility: contentItems.visibility, lockVersion: contentItems.lockVersion,
       }).from(contentItems).where(scope).for("update");
       if (!root) throw new CmsFailure("NOT_FOUND");
       if (root.lockVersion !== lockVersion) throw new CmsFailure("CONFLICT");
@@ -107,6 +109,9 @@ export async function mutateProjectLifecycle(
         throw new CmsFailure("INVALID_INPUT");
       }
       if (requiresConfirmation || action === "restore") await validateStoredRelations(tx, id);
+      if (requiresConfirmation || (action === "visibility" && destination !== "private")) {
+        await validateEmbeddedMedia(tx, root.body, destination);
+      }
 
       const [saved] = await tx.update(contentItems).set({
         publicationStatus: nextStatus === status ? undefined : nextStatus,
@@ -147,10 +152,22 @@ export async function previewProject(request: Request, db: NodePgDatabase, confi
     if (!project || !evaluateProtectedContentAccess(auth.actor, { kind: "project", publicationStatus: project.publicationStatus }).allowed) {
       return Response.json({ error: "NOT_FOUND" }, { status: 404, headers: noStore });
     }
+    const assetIds = extractMediaAssetIds(parseStoredRichText(project.body));
+    const mediaMimeById: Record<string, string> = {};
+    if (assetIds.length > 0) {
+      const mediaRows = await db
+        .select({ id: mediaAssets.id, mimeType: mediaAssets.mimeType })
+        .from(mediaAssets)
+        .where(inArray(mediaAssets.id, assetIds));
+      for (const row of mediaRows) {
+        mediaMimeById[row.id] = row.mimeType;
+      }
+    }
     return Response.json({
-      id: project.id, kind: "project", slug: project.slug, title: project.title, summary: project.summary,
-      contribution: project.contribution, lockVersion: project.lockVersion, visibility: project.visibility,
-      publicationStatus: project.publicationStatus, publishedAt: project.publishedAt,
+      id: project.id, kind: "project", slug: project.slug, title: project.title, body: project.body,
+      summary: project.summary, contribution: project.contribution, lockVersion: project.lockVersion,
+      visibility: project.visibility, publicationStatus: project.publicationStatus, publishedAt: project.publishedAt,
+      mediaMimeById,
     }, { headers: noStore });
   } catch {
     return Response.json({ error: "UPSTREAM_UNAVAILABLE" }, { status: 503, headers: noStore });

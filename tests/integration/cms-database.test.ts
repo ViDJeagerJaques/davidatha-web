@@ -297,7 +297,7 @@ describe.skipIf(!pgBin && !disposableCI)("TASK-016 PostgreSQL root/subtype const
       where table_schema='public' and table_name='content_items'
         and has_column_privilege(current_user, 'public.content_items', column_name::text, 'UPDATE')
     `)).rows[0].writable).toEqual([
-      "lock_version", "publication_status", "published_at", "slug", "title", "trashed_at", "updated_at", "visibility",
+      "body", "lock_version", "publication_status", "published_at", "slug", "title", "trashed_at", "updated_at", "visibility",
     ]);
     for (const statement of [
       "create table public.cms_privilege_probe(id int)",

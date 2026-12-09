@@ -50,6 +50,13 @@
       "when": 1796736304861,
       "tag": "0006_media_assets_and_quota",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796814114413,
+      "tag": "0007_cms_rich_text_body",
+      "breakpoints": true
     }
   ]
 }

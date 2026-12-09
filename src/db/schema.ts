@@ -23,6 +23,7 @@ export const contentItems = pgTable("content_items", {
   kind: text("kind").notNull(),
   slug: text("slug"),
   title: text("title"),
+  body: text("body"),
   publicationStatus: publicationStatus("publication_status").default("draft").notNull(),
   visibility: visibility("visibility").default("private").notNull(),
   publishedAt: timestamp("published_at", { withTimezone: true }),
