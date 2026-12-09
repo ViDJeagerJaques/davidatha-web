@@ -12,7 +12,12 @@ import { requireFullAdmin } from "@/lib/server/authorization";
 export const dynamic = "force-dynamic";
 
 export default async function AdminContentPage() {
-  const config = authEnvironment(process.env);
+  let config: ReturnType<typeof authEnvironment>;
+  try {
+    config = authEnvironment(process.env);
+  } catch {
+    redirect("/admin/login");
+  }
   const connection = await connectDatabase();
   try {
     const auth = await requireFullAdmin(await headers(), connection.db, config);

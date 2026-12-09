@@ -18,7 +18,12 @@ export default async function AdminContentDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const config = authEnvironment(process.env);
+  let config: ReturnType<typeof authEnvironment>;
+  try {
+    config = authEnvironment(process.env);
+  } catch {
+    redirect("/admin/login");
+  }
   const connection = await connectDatabase();
   try {
     const auth = await requireFullAdmin(await headers(), connection.db, config);
