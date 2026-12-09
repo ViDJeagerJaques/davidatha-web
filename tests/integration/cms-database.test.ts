@@ -221,9 +221,9 @@ describe.skipIf(!pgBin && !disposableCI)("TASK-016 PostgreSQL root/subtype const
     await owner.query("BEGIN");
     try {
       await owner.query("alter table content_items drop constraint content_items_supported_kind");
-      await owner.query("alter table content_items add constraint content_items_supported_kind check (kind in ('project', 'profile'))");
-      const { rows: [profile] } = await owner.query<{ id: string }>("insert into content_items(kind) values ('profile') returning id");
-      await expect(project(owner, profile.id)).rejects.toMatchObject({ code: "23503", constraint: "projects_matching_root_fk" });
+      await owner.query("alter table content_items add constraint content_items_supported_kind check (kind in ('project', 'profile', 'now_activity', 'faq_item'))");
+      const { rows: [extra] } = await owner.query<{ id: string }>("insert into content_items(kind) values ('faq_item') returning id");
+      await expect(project(owner, extra.id)).rejects.toMatchObject({ code: "23503", constraint: "projects_matching_root_fk" });
     } finally {
       await owner.query("ROLLBACK");
     }
