@@ -335,10 +335,19 @@ export function validateRichTextInput(
   return { ok: true, serialized, doc };
 }
 
-export function parseStoredRichText(raw: string | null | undefined): RichTextDoc | null {
-  if (!raw) return null;
+export type StoredRichTextParseResult =
+  | { ok: true; doc: RichTextDoc | null }
+  | { ok: false };
+
+export function parseStoredRichTextResult(raw: string | null | undefined): StoredRichTextParseResult {
+  if (!raw || !raw.trim()) return { ok: true, doc: null };
   const validated = validateRichTextInput(raw);
-  return validated.ok ? validated.doc : null;
+  return validated.ok ? { ok: true, doc: validated.doc } : { ok: false };
+}
+
+export function parseStoredRichText(raw: string | null | undefined): RichTextDoc | null {
+  const result = parseStoredRichTextResult(raw);
+  return result.ok ? result.doc : null;
 }
 
 export function extractMediaAssetIds(doc: RichTextDoc | null): string[] {
@@ -355,4 +364,29 @@ export function extractMediaAssetIds(doc: RichTextDoc | null): string[] {
   };
   walk(doc.content);
   return [...ids].sort();
+}
+
+/**
+ * Builds an update patch for CMS drafts; omits `body` when the stored body failed to parse
+ * and the administrator has not explicitly edited the rich-text document.
+ */
+export function buildDraftUpdatePatch(params: {
+  title: string;
+  slug: string;
+  summary: string;
+  contribution: string;
+  bodyDoc: RichTextDoc | null;
+  bodyLoadError: boolean;
+  bodyEdited: boolean;
+}): Record<string, unknown> {
+  const patch: Record<string, unknown> = {
+    title: params.title.trim() || null,
+    slug: params.slug.trim() || null,
+    summary: params.summary.trim() || null,
+    contribution: params.contribution.trim() || null,
+  };
+  if (!(params.bodyLoadError && !params.bodyEdited)) {
+    patch.body = params.bodyDoc;
+  }
+  return patch;
 }

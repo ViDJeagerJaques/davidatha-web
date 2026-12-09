@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { RichTextRenderer } from "@/components/rich-text/RichTextRenderer";
 import { TiptapEditor } from "@/components/rich-text/TiptapEditor";
-import { parseStoredRichText, type RichTextDoc } from "@/lib/rich-text";
+import { buildDraftUpdatePatch, parseStoredRichTextResult, type RichTextDoc } from "@/lib/rich-text";
 
 export type AdminContentDetail = {
   id: string;
@@ -37,8 +37,9 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
   const [slug, setSlug] = useState(initialItem.slug ?? "");
   const [summary, setSummary] = useState(initialItem.summary ?? "");
   const [contribution, setContribution] = useState(initialItem.contribution ?? "");
-  const [bodyDoc, setBodyDoc] = useState<RichTextDoc | null>(() => parseStoredRichText(initialItem.body));
-  const [bodyLoadError, setBodyLoadError] = useState(false);
+  const [initialBodyParse] = useState(() => parseStoredRichTextResult(initialItem.body));
+  const [bodyDoc, setBodyDoc] = useState<RichTextDoc | null>(initialBodyParse.ok ? initialBodyParse.doc : null);
+  const [bodyLoadError, setBodyLoadError] = useState(!initialBodyParse.ok);
   const [bodyEdited, setBodyEdited] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>("clean");
   const [lifecyclePending, setLifecyclePending] = useState(false);
@@ -101,19 +102,18 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
       return;
     }
     const submittedRevision = editRevisionRef.current;
-    const omitBody = bodyLoadError && !bodyEdited;
     setSaveState("saving");
     setStatusMessage(null);
     try {
-      const patch: Record<string, unknown> = {
-        title: title.trim() || null,
-        slug: slug.trim() || null,
-        summary: summary.trim() || null,
-        contribution: contribution.trim() || null,
-      };
-      if (!omitBody) {
-        patch.body = bodyDoc;
-      }
+      const patch = buildDraftUpdatePatch({
+        title,
+        slug,
+        summary,
+        contribution,
+        bodyDoc,
+        bodyLoadError,
+        bodyEdited,
+      });
 
       const response = await fetch(`/api/admin/content/${item.id}`, {
         method: "POST",
@@ -182,11 +182,16 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
         setStatusMessage(`Gagal memuat preview (${payload.error ?? response.status}).`);
         return;
       }
+      const parsedPreviewBody = parseStoredRichTextResult(payload.body);
+      if (!parsedPreviewBody.ok) {
+        setStatusMessage("Isi rich text tersimpan tidak dapat dirender pada preview.");
+        return;
+      }
       setPreviewData({
         title: payload.title ?? null,
         summary: payload.summary ?? null,
         contribution: payload.contribution ?? null,
-        doc: parseStoredRichText(payload.body),
+        doc: parsedPreviewBody.doc,
         publicationStatus: payload.publicationStatus ?? item.publicationStatus,
         visibility: payload.visibility ?? item.visibility,
         mediaMimeById: payload.mediaMimeById,
@@ -464,6 +469,7 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
         <span className="type-label block">Isi Rich Text</span>
         <TiptapEditor
           initialDoc={bodyDoc}
+          initialParseFailed={!initialBodyParse.ok}
           disabled={!isDraft}
           onBodyLoadErrorChange={setBodyLoadError}
           onChange={(nextDoc) => {

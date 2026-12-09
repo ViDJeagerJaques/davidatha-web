@@ -1,11 +1,12 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Client, escapeIdentifier } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { contentItems, mediaAssets } from "../../src/db/schema";
+import { contentItems, contentMedia, mediaAssets } from "../../src/db/schema";
+import { buildDraftUpdatePatch, parseStoredRichTextResult } from "../../src/lib/rich-text";
 import { adminContentDetailRequest, adminContentListRequest, adminContentPreviewRequest } from "../../src/lib/server/admin-content-http";
 import { authRequest } from "../../src/lib/server/auth-http";
 import { authEnvironment } from "../../src/lib/server/auth-policy";
@@ -280,6 +281,13 @@ describe.skipIf(!pgBin && !disposableCI)("TASK-021 rich text CMS integration on 
       contentId,
     );
     expect(saveRes.status).toBe(200);
+
+    // Copilot Finding 3: embedded asset is atomically linked in content_media
+    const linkedMedia = await db
+      .select()
+      .from(contentMedia)
+      .where(and(eq(contentMedia.contentId, contentId), eq(contentMedia.mediaId, verifiedId)));
+    expect(linkedMedia.length).toBe(1);
     const replayRes = await adminContentDetailRequest(
       new Request(`${origin}/api/admin/content/${contentId}`, {
         method: "POST",
@@ -373,5 +381,143 @@ describe.skipIf(!pgBin && !disposableCI)("TASK-021 rich text CMS integration on 
       contentId,
     );
     expect(publishStaleMedia.status).toBe(400);
+
+    // Copilot Finding 3 (part 2): removing the embedded asset from body removes its content_media link
+    const removeAssetPatch = await adminContentDetailRequest(
+      new Request(`${origin}/api/admin/content/${contentId}`, {
+        method: "POST",
+        headers: { origin, cookie: fullCookie, "content-type": "application/json" },
+        body: JSON.stringify({
+          action: "update",
+          lockVersion: 2,
+          idempotencyKey: cmsKey(),
+          patch: {
+            body: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Tanpa media" }] }] },
+          },
+        }),
+      }),
+      db,
+      config,
+      contentId,
+    );
+    expect(removeAssetPatch.status).toBe(200);
+    const linksAfterRemoval = await db
+      .select()
+      .from(contentMedia)
+      .where(and(eq(contentMedia.contentId, contentId), eq(contentMedia.purpose, "attachment")));
+    expect(linksAfterRemoval.length).toBe(0);
+
+    // Copilot Finding 1 & 2: malformed stored body is not overwritten by metadata-only save
+    const malformedBody = '{"type":"doc","content":[{"type":"script"}]}';
+    await drizzle(owner).update(contentItems).set({ body: malformedBody }).where(eq(contentItems.id, contentId));
+    const parsedMalformed = parseStoredRichTextResult(malformedBody);
+    expect(parsedMalformed.ok).toBe(false);
+    const metadataOnlyPatch = buildDraftUpdatePatch({
+      title: "Judul Metadata Saja",
+      slug: `proj-meta-${randomUUID().slice(0, 6)}`,
+      summary: "Ringkasan baru",
+      contribution: "Kontribusi baru",
+      bodyDoc: null,
+      bodyLoadError: !parsedMalformed.ok,
+      bodyEdited: false,
+    });
+    const metadataSaveRes = await adminContentDetailRequest(
+      new Request(`${origin}/api/admin/content/${contentId}`, {
+        method: "POST",
+        headers: { origin, cookie: fullCookie, "content-type": "application/json" },
+        body: JSON.stringify({
+          action: "update",
+          lockVersion: 3,
+          idempotencyKey: cmsKey(),
+          patch: metadataOnlyPatch,
+        }),
+      }),
+      db,
+      config,
+      contentId,
+    );
+    expect(metadataSaveRes.status).toBe(200);
+    const [afterMetadataSave] = await db.select().from(contentItems).where(eq(contentItems.id, contentId));
+    expect(afterMetadataSave.body).toBe(malformedBody);
+
+    // Copilot Finding 4: private verified asset is rejected for public/unlisted content, allowed for private content
+    const privateAssetId = randomUUID();
+    await drizzle(owner).insert(mediaAssets).values({
+      id: privateAssetId,
+      stagingKey: `staging/${privateAssetId}/${"d".repeat(32)}`,
+      objectKey: `final/${privateAssetId}/v1-${"e".repeat(64)}`,
+      mimeType: "image/png",
+      sizeBytes: 120,
+      reservedBytes: 0,
+      sha256: "e".repeat(64),
+      visibility: "private",
+      distributionAllowed: true,
+      verificationStatus: "verified",
+      grantExpiresAt: new Date(Date.now() + 60_000),
+    });
+
+    const privateDraftRes = await adminContentListRequest(
+      new Request(`${origin}/api/admin/content`, {
+        method: "POST",
+        headers: { origin, cookie: fullCookie, "content-type": "application/json" },
+        body: JSON.stringify({
+          kind: "project",
+          idempotencyKey: cmsKey(),
+          domainFields: {
+            title: "Proyek Privat",
+            slug: `priv-${randomUUID().slice(0, 8)}`,
+            summary: "Ringkasan",
+            contribution: "Kontribusi",
+            body: { type: "doc", content: [{ type: "mediaAsset", attrs: { assetId: privateAssetId } }] },
+          },
+        }),
+      }),
+      db,
+      config,
+    );
+    expect(privateDraftRes.status).toBe(201);
+    const privateContentId = ((await privateDraftRes.json()) as { data: { id: string } }).data.id;
+
+    // Promoting visibility to public or unlisted while containing private asset must fail
+    const promotePublic = await adminContentDetailRequest(
+      new Request(`${origin}/api/admin/content/${privateContentId}`, {
+        method: "POST",
+        headers: { origin, cookie: fullCookie, "content-type": "application/json" },
+        body: JSON.stringify({
+          lockVersion: 0,
+          action: "visibility",
+          visibility: "public",
+          idempotencyKey: cmsKey(),
+        }),
+      }),
+      db,
+      config,
+      privateContentId,
+    );
+    expect(promotePublic.status).toBe(400);
+
+    // Publishing as private with the same private asset succeeds
+    const publishPrivate = await adminContentDetailRequest(
+      new Request(`${origin}/api/admin/content/${privateContentId}`, {
+        method: "POST",
+        headers: { origin, cookie: fullCookie, "content-type": "application/json" },
+        body: JSON.stringify({
+          lockVersion: 0,
+          action: "publish",
+          idempotencyKey: cmsKey(),
+          confirmation: {
+            confirmed: true,
+            id: privateContentId,
+            lockVersion: 0,
+            action: "publish",
+            visibility: "private",
+          },
+        }),
+      }),
+      db,
+      config,
+      privateContentId,
+    );
+    expect(publishPrivate.status).toBe(200);
   }, 60_000);
 });

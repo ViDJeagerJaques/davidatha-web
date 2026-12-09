@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildDraftUpdatePatch,
   extractMediaAssetIds,
   MAX_RICH_TEXT_DEPTH,
   MAX_RICH_TEXT_JSON_BYTES,
   MAX_RICH_TEXT_TEXT_LENGTH,
   parseStoredRichText,
+  parseStoredRichTextResult,
   validateRichTextInput,
 } from "../../src/lib/rich-text";
 
@@ -183,5 +185,36 @@ describe("TASK-021 rich text AST validation and normalization", () => {
         ],
       }),
     ).toEqual({ ok: false });
+  });
+
+  it("distinguishes malformed stored bodies from empty bodies and omits body on metadata-only saves", () => {
+    expect(parseStoredRichTextResult(null)).toEqual({ ok: true, doc: null });
+    expect(parseStoredRichTextResult("")).toEqual({ ok: true, doc: null });
+    expect(parseStoredRichTextResult("{not-json")).toEqual({ ok: false });
+    expect(parseStoredRichTextResult(JSON.stringify({ type: "doc", content: [{ type: "script" }] }))).toEqual({
+      ok: false,
+    });
+
+    const metadataOnlyPatch = buildDraftUpdatePatch({
+      title: "Judul Baru",
+      slug: "judul-baru",
+      summary: "Ringkasan",
+      contribution: "Kontribusi",
+      bodyDoc: null,
+      bodyLoadError: true,
+      bodyEdited: false,
+    });
+    expect("body" in metadataOnlyPatch).toBe(false);
+
+    const replacedBodyPatch = buildDraftUpdatePatch({
+      title: "Judul Baru",
+      slug: "judul-baru",
+      summary: "Ringkasan",
+      contribution: "Kontribusi",
+      bodyDoc: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Baru" }] }] },
+      bodyLoadError: true,
+      bodyEdited: true,
+    });
+    expect("body" in replacedBodyPatch).toBe(true);
   });
 });

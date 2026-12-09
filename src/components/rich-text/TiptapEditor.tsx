@@ -71,6 +71,7 @@ export function normalizeDocEmptyTextNodes(doc: RichTextDoc): RichTextDoc {
 
 type TiptapEditorProps = {
   initialDoc: RichTextDoc | null;
+  initialParseFailed?: boolean;
   disabled?: boolean;
   onChange: (doc: RichTextDoc) => void;
   onBodyLoadErrorChange?: (hasError: boolean) => void;
@@ -79,6 +80,7 @@ type TiptapEditorProps = {
 
 export function TiptapEditor({
   initialDoc,
+  initialParseFailed = false,
   disabled,
   onChange,
   onBodyLoadErrorChange,
@@ -87,7 +89,7 @@ export function TiptapEditor({
   const [linkUrl, setLinkUrl] = useState("");
   const [showLinkInput, setShowLinkInput] = useState(false);
   const [linkError, setLinkError] = useState<string | null>(null);
-  const [loadError, setLoadError] = useState(false);
+  const [loadError, setLoadError] = useState(initialParseFailed);
 
   const normalizedInitialDoc = useMemo(
     () => (initialDoc ? normalizeDocEmptyTextNodes(initialDoc) : { type: "doc" as const, content: [{ type: "paragraph" as const }] }),
@@ -112,6 +114,11 @@ export function TiptapEditor({
     ],
     content: normalizedInitialDoc,
     onCreate: ({ editor: instance }) => {
+      if (initialParseFailed) {
+        setLoadError(true);
+        onBodyLoadErrorChange?.(true);
+        return;
+      }
       if (!initialDoc) {
         setLoadError(false);
         onBodyLoadErrorChange?.(false);

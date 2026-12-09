@@ -109,7 +109,9 @@ export async function mutateProjectLifecycle(
         throw new CmsFailure("INVALID_INPUT");
       }
       if (requiresConfirmation || action === "restore") await validateStoredRelations(tx, id);
-      if (requiresConfirmation) await validateEmbeddedMedia(tx, root.body);
+      if (requiresConfirmation || (action === "visibility" && destination !== "private")) {
+        await validateEmbeddedMedia(tx, root.body, destination);
+      }
 
       const [saved] = await tx.update(contentItems).set({
         publicationStatus: nextStatus === status ? undefined : nextStatus,
