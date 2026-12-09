@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { categories, contentCategories, contentItems, contentMedia, contentTags, mediaAssets, projects, tags } from "../../db/schema";
-import { extractMediaAssetIds, parseStoredRichText, validateRichTextInput } from "../rich-text";
+import { extractMediaAssetIds, parseStoredRichTextResult, validateRichTextInput } from "../rich-text";
 import { recordSecurityAudit } from "./audit-log";
 import type { AuthConfig } from "./auth-policy";
 import { requireFullAdmin, verifySameOriginMutation, type AuthorizationFailureCode } from "./authorization";
@@ -124,8 +124,11 @@ export async function validateEmbeddedMedia(
   targetVisibility?: Visibility,
 ): Promise<string[]> {
   if (!serializedBody) return [];
-  const doc = parseStoredRichText(serializedBody);
-  const assetIds = extractMediaAssetIds(doc);
+  const parsed = parseStoredRichTextResult(serializedBody);
+  if (!parsed.ok) {
+    throw new CmsFailure("INVALID_INPUT");
+  }
+  const assetIds = extractMediaAssetIds(parsed.doc);
   if (assetIds.length === 0) return [];
   const rows = await tx
     .select({

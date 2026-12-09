@@ -390,3 +390,29 @@ export function buildDraftUpdatePatch(params: {
   }
   return patch;
 }
+
+export type PendingSaveIntent = {
+  revision: number;
+  lockVersion: number;
+  idempotencyKey: string;
+};
+
+/**
+ * Reuses the same idempotency key when retrying the same submitted revision and lockVersion
+ * (e.g. after a lost response), and mints a new key only for a new revision or lockVersion.
+ */
+export function resolveSaveDraftIntent(
+  current: PendingSaveIntent | null,
+  revision: number,
+  lockVersion: number,
+  createKey: () => string,
+): PendingSaveIntent {
+  if (current && current.revision === revision && current.lockVersion === lockVersion) {
+    return current;
+  }
+  return {
+    revision,
+    lockVersion,
+    idempotencyKey: createKey(),
+  };
+}

@@ -4,10 +4,54 @@ import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { contentItems, contentMedia, mediaAssets, projects } from "../../db/schema.ts";
 import type { AuthConfig } from "./auth-policy.ts";
 import { requireFullAdmin } from "./authorization.ts";
-import { createDraft, isCmsId, updateDraft } from "./cms-draft.ts";
+import { authorizeCmsMutation, createDraft, isCmsId, updateDraft } from "./cms-draft.ts";
 import { mutateProjectLifecycle, previewProject } from "./cms-lifecycle.ts";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
+export const MAX_ADMIN_CONTENT_BODY_BYTES = 160 * 1024;
+
+async function readBoundedJsonBody(request: Request): Promise<{ ok: true; body: unknown } | { ok: false }> {
+  const contentLength = request.headers.get("content-length");
+  if (contentLength) {
+    const parsedLength = Number(contentLength);
+    if (Number.isFinite(parsedLength) && parsedLength > MAX_ADMIN_CONTENT_BODY_BYTES) {
+      return { ok: false };
+    }
+  }
+  if (!request.body) {
+    return { ok: false };
+  }
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_ADMIN_CONTENT_BODY_BYTES) {
+        await reader.cancel().catch(() => {});
+        return { ok: false };
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return { ok: false };
+  }
+  try {
+    const combined = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      combined.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(combined);
+    return { ok: true, body: JSON.parse(text) };
+  } catch {
+    return { ok: false };
+  }
+}
 
 function mapFailureStatus(code: string): number {
   switch (code) {
@@ -62,13 +106,18 @@ export async function adminContentListRequest(
   }
 
   if (request.method === "POST") {
-    let body: unknown;
-    try {
-      body = await request.json();
-    } catch {
+    const auth = await authorizeCmsMutation(request, db, config);
+    if (!auth.ok) {
+      return Response.json(
+        { ok: false, error: { code: auth.code } },
+        { status: mapFailureStatus(auth.code), headers: NO_STORE },
+      );
+    }
+    const parsed = await readBoundedJsonBody(request);
+    if (!parsed.ok) {
       return Response.json({ ok: false, error: { code: "INVALID_INPUT" } }, { status: 400, headers: NO_STORE });
     }
-    const result = await createDraft(request, db, config, body);
+    const result = await createDraft(request, db, config, parsed.body);
     if (!result.ok) {
       return Response.json(
         { ok: false, error: { code: result.code } },
@@ -140,12 +189,18 @@ export async function adminContentDetailRequest(
   }
 
   if (request.method === "POST") {
-    let body: unknown;
-    try {
-      body = await request.json();
-    } catch {
+    const auth = await authorizeCmsMutation(request, db, config);
+    if (!auth.ok) {
+      return Response.json(
+        { ok: false, error: { code: auth.code } },
+        { status: mapFailureStatus(auth.code), headers: NO_STORE },
+      );
+    }
+    const parsed = await readBoundedJsonBody(request);
+    if (!parsed.ok) {
       return Response.json({ ok: false, error: { code: "INVALID_INPUT" } }, { status: 400, headers: NO_STORE });
     }
+    const body = parsed.body;
     if (typeof body === "object" && body !== null && "action" in body && (body as { action?: unknown }).action === "update") {
       const { action: _action, ...rest } = body as Record<string, unknown>;
       void _action;

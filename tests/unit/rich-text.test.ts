@@ -7,6 +7,7 @@ import {
   MAX_RICH_TEXT_TEXT_LENGTH,
   parseStoredRichText,
   parseStoredRichTextResult,
+  resolveSaveDraftIntent,
   validateRichTextInput,
 } from "../../src/lib/rich-text";
 
@@ -216,5 +217,13 @@ describe("TASK-021 rich text AST validation and normalization", () => {
       bodyEdited: true,
     });
     expect("body" in replacedBodyPatch).toBe(true);
+
+    // Finding 3: reuse idempotency key for same revision+lockVersion, mint new key on new revision
+    let counter = 0;
+    const intent1 = resolveSaveDraftIntent(null, 1, 0, () => `key-${++counter}`);
+    const retrySame = resolveSaveDraftIntent(intent1, 1, 0, () => `key-${++counter}`);
+    expect(retrySame.idempotencyKey).toBe(intent1.idempotencyKey);
+    const nextRevision = resolveSaveDraftIntent(intent1, 2, 0, () => `key-${++counter}`);
+    expect(nextRevision.idempotencyKey).not.toBe(intent1.idempotencyKey);
   });
 });

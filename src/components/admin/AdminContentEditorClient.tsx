@@ -4,7 +4,13 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { RichTextRenderer } from "@/components/rich-text/RichTextRenderer";
 import { TiptapEditor } from "@/components/rich-text/TiptapEditor";
-import { buildDraftUpdatePatch, parseStoredRichTextResult, type RichTextDoc } from "@/lib/rich-text";
+import {
+  buildDraftUpdatePatch,
+  parseStoredRichTextResult,
+  resolveSaveDraftIntent,
+  type PendingSaveIntent,
+  type RichTextDoc,
+} from "@/lib/rich-text";
 
 export type AdminContentDetail = {
   id: string;
@@ -67,6 +73,7 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
   const insertMediaRef = useRef<((assetId: string, alt?: string) => void) | null>(null);
   const editRevisionRef = useRef(0);
   const savedRevisionRef = useRef(0);
+  const pendingSaveRef = useRef<PendingSaveIntent | null>(null);
   const pickerOpenRef = useRef(false);
   const pickerRequestIdRef = useRef(0);
 
@@ -102,6 +109,13 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
       return;
     }
     const submittedRevision = editRevisionRef.current;
+    const saveIntent = resolveSaveDraftIntent(
+      pendingSaveRef.current,
+      submittedRevision,
+      item.lockVersion,
+      () => `${Date.now()}.${crypto.randomUUID()}`,
+    );
+    pendingSaveRef.current = saveIntent;
     setSaveState("saving");
     setStatusMessage(null);
     try {
@@ -120,8 +134,8 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "update",
-          lockVersion: item.lockVersion,
-          idempotencyKey: `${Date.now()}.${crypto.randomUUID()}`,
+          lockVersion: saveIntent.lockVersion,
+          idempotencyKey: saveIntent.idempotencyKey,
           patch,
         }),
       });
@@ -131,6 +145,9 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
         error?: { code: string };
       };
       if (!response.ok || !payload.ok || !payload.data) {
+        if (response.status >= 400 && response.status < 500) {
+          pendingSaveRef.current = null;
+        }
         setSaveState(editRevisionRef.current !== submittedRevision ? "dirty" : "error");
         setStatusMessage(
           payload.error?.code === "CONFLICT"
@@ -139,6 +156,7 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
         );
         return;
       }
+      pendingSaveRef.current = null;
       savedRevisionRef.current = submittedRevision;
       setSavedRevision(submittedRevision);
       setConfirmedTarget(null);

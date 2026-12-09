@@ -6,8 +6,13 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Client, escapeIdentifier } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { contentItems, contentMedia, mediaAssets } from "../../src/db/schema";
-import { buildDraftUpdatePatch, parseStoredRichTextResult } from "../../src/lib/rich-text";
-import { adminContentDetailRequest, adminContentListRequest, adminContentPreviewRequest } from "../../src/lib/server/admin-content-http";
+import { buildDraftUpdatePatch, parseStoredRichTextResult, resolveSaveDraftIntent } from "../../src/lib/rich-text";
+import {
+  adminContentDetailRequest,
+  adminContentListRequest,
+  adminContentPreviewRequest,
+  MAX_ADMIN_CONTENT_BODY_BYTES,
+} from "../../src/lib/server/admin-content-http";
 import { authRequest } from "../../src/lib/server/auth-http";
 import { authEnvironment } from "../../src/lib/server/auth-policy";
 import { provisionAdministrator } from "../../src/lib/server/auth-provider";
@@ -519,5 +524,139 @@ describe.skipIf(!pgBin && !disposableCI)("TASK-021 rich text CMS integration on 
       privateContentId,
     );
     expect(publishPrivate.status).toBe(200);
+
+    // Copilot Review 6261750553 Finding 2: oversized unauthenticated request is rejected before parsing
+    const oversizedPayload = JSON.stringify({
+      kind: "project",
+      idempotencyKey: cmsKey(),
+      domainFields: { title: "x".repeat(MAX_ADMIN_CONTENT_BODY_BYTES + 1024) },
+    });
+    const unauthOversized = await adminContentListRequest(
+      new Request(`${origin}/api/admin/content`, {
+        method: "POST",
+        headers: { origin, "content-type": "application/json" },
+        body: oversizedPayload,
+      }),
+      db,
+      config,
+    );
+    expect(unauthOversized.status).toBe(401);
+
+    const authOversized = await adminContentListRequest(
+      new Request(`${origin}/api/admin/content`, {
+        method: "POST",
+        headers: { origin, cookie: fullCookie, "content-type": "application/json" },
+        body: oversizedPayload,
+      }),
+      db,
+      config,
+    );
+    expect(authOversized.status).toBe(400);
+
+    // Copilot Review 6261750553 Finding 3: lost response retry reuses idempotency key and replays committed result
+    const retryIntent = resolveSaveDraftIntent(null, 99, 4, () => cmsKey());
+    const committedSave = await adminContentDetailRequest(
+      new Request(`${origin}/api/admin/content/${contentId}`, {
+        method: "POST",
+        headers: { origin, cookie: fullCookie, "content-type": "application/json" },
+        body: JSON.stringify({
+          action: "update",
+          lockVersion: retryIntent.lockVersion,
+          idempotencyKey: retryIntent.idempotencyKey,
+          patch: { title: "Simpan Sebelum Koneksi Putus" },
+        }),
+      }),
+      db,
+      config,
+      contentId,
+    );
+    expect(committedSave.status).toBe(200);
+    const replayedRetryIntent = resolveSaveDraftIntent(retryIntent, 99, 4, () => cmsKey());
+    expect(replayedRetryIntent.idempotencyKey).toBe(retryIntent.idempotencyKey);
+    const retriedSave = await adminContentDetailRequest(
+      new Request(`${origin}/api/admin/content/${contentId}`, {
+        method: "POST",
+        headers: { origin, cookie: fullCookie, "content-type": "application/json" },
+        body: JSON.stringify({
+          action: "update",
+          lockVersion: replayedRetryIntent.lockVersion,
+          idempotencyKey: replayedRetryIntent.idempotencyKey,
+          patch: { title: "Simpan Sebelum Koneksi Putus" },
+        }),
+      }),
+      db,
+      config,
+      contentId,
+    );
+    expect(retriedSave.status).toBe(200);
+    expect(((await retriedSave.json()) as { data: { lockVersion: number } }).data.lockVersion).toBe(5);
+
+    // Copilot Review 6261750553 Finding 4: malformed stored body cannot be published, empty body can
+    const malformedPublish = await adminContentDetailRequest(
+      new Request(`${origin}/api/admin/content/${contentId}`, {
+        method: "POST",
+        headers: { origin, cookie: fullCookie, "content-type": "application/json" },
+        body: JSON.stringify({
+          lockVersion: 5,
+          action: "publish",
+          idempotencyKey: cmsKey(),
+          confirmation: {
+            confirmed: true,
+            id: contentId,
+            lockVersion: 5,
+            action: "publish",
+            visibility: "private",
+          },
+        }),
+      }),
+      db,
+      config,
+      contentId,
+    );
+    expect(malformedPublish.status).toBe(400);
+
+    const emptyBodyDraftRes = await adminContentListRequest(
+      new Request(`${origin}/api/admin/content`, {
+        method: "POST",
+        headers: { origin, cookie: fullCookie, "content-type": "application/json" },
+        body: JSON.stringify({
+          kind: "project",
+          idempotencyKey: cmsKey(),
+          domainFields: {
+            title: "Proyek Body Kosong",
+            slug: `empty-body-${randomUUID().slice(0, 8)}`,
+            summary: "Ringkasan",
+            contribution: "Kontribusi",
+            body: null,
+          },
+        }),
+      }),
+      db,
+      config,
+    );
+    expect(emptyBodyDraftRes.status).toBe(201);
+    const emptyBodyId = ((await emptyBodyDraftRes.json()) as { data: { id: string } }).data.id;
+    const emptyBodyPublish = await adminContentDetailRequest(
+      new Request(`${origin}/api/admin/content/${emptyBodyId}`, {
+        method: "POST",
+        headers: { origin, cookie: fullCookie, "content-type": "application/json" },
+        body: JSON.stringify({
+          lockVersion: 0,
+          action: "publish",
+          idempotencyKey: cmsKey(),
+          confirmation: {
+            confirmed: true,
+            id: emptyBodyId,
+            lockVersion: 0,
+            action: "publish",
+            visibility: "private",
+          },
+        }),
+      }),
+      db,
+      config,
+      emptyBodyId,
+    );
+    expect(emptyBodyPublish.status).toBe(200);
   }, 60_000);
 });
