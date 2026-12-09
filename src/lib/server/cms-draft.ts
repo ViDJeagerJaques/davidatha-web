@@ -1,7 +1,8 @@
 import "server-only";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
-import { categories, contentCategories, contentItems, contentTags, projects, tags } from "../../db/schema";
+import { categories, contentCategories, contentItems, contentTags, mediaAssets, projects, tags } from "../../db/schema";
+import { extractMediaAssetIds, parseStoredRichText, validateRichTextInput } from "../rich-text";
 import { recordSecurityAudit } from "./audit-log";
 import type { AuthConfig } from "./auth-policy";
 import { requireFullAdmin, verifySameOriginMutation, type AuthorizationFailureCode } from "./authorization";
@@ -14,6 +15,7 @@ export type CmsSaveResult = { ok: true; id: string; lockVersion: number } | { ok
 type DraftFields = {
   title?: string | null;
   slug?: string | null;
+  body?: string | null;
   summary?: string | null;
   contribution?: string | null;
   categoryIds?: string[];
@@ -50,6 +52,12 @@ function readDraftFields(value: unknown): DraftFields | undefined {
         if (field !== null && (typeof field !== "string" || field.includes("\0"))) return;
         result[key] = field?.trim() || null;
         break;
+      case "body": {
+        const validatedBody = validateRichTextInput(field);
+        if (!validatedBody.ok) return;
+        result.body = validatedBody.serialized;
+        break;
+      }
       case "categoryIds":
       case "tagIds":
         if (!Array.isArray(field) || !field.every(isCmsId) || new Set(field).size !== field.length) return;
@@ -110,8 +118,33 @@ export async function validateProjectTaxonomy(tx: CmsTransaction, fields: Pick<D
   }
 }
 
+export async function validateEmbeddedMedia(tx: CmsTransaction, serializedBody: string | null | undefined) {
+  if (!serializedBody) return;
+  const doc = parseStoredRichText(serializedBody);
+  const assetIds = extractMediaAssetIds(doc);
+  if (assetIds.length === 0) return;
+  const rows = await tx
+    .select({
+      id: mediaAssets.id,
+      verificationStatus: mediaAssets.verificationStatus,
+      distributionAllowed: mediaAssets.distributionAllowed,
+    })
+    .from(mediaAssets)
+    .where(inArray(mediaAssets.id, assetIds))
+    .for("share");
+  if (
+    rows.length !== assetIds.length ||
+    rows.some((row) => row.verificationStatus !== "verified" || !row.distributionAllowed)
+  ) {
+    throw new CmsFailure("INVALID_INPUT");
+  }
+}
+
 async function writeRelations(tx: CmsTransaction, id: string, fields: DraftFields, replace: boolean) {
   await validateProjectTaxonomy(tx, fields);
+  if (fields.body !== undefined) {
+    await validateEmbeddedMedia(tx, fields.body);
+  }
   if (fields.categoryIds) {
     if (replace) await tx.delete(contentCategories).where(eq(contentCategories.contentId, id));
     if (fields.categoryIds.length) {
@@ -144,13 +177,14 @@ export async function createDraft(request: Request, db: NodePgDatabase, config: 
       operation: "draft.create", key: input.idempotencyKey, actorRef: auth.actor.userId,
       input: {
         kind: projectKind, title: fields.title ?? null, slug: fields.slug ?? null,
+        ...(fields.body !== undefined ? { body: fields.body } : {}),
         summary: fields.summary ?? null, contribution: fields.contribution ?? null,
         categoryIds: fields.categoryIds ?? [], tagIds: fields.tagIds ?? [],
       },
     }, async (tx) => {
       const { rows: [root] } = await tx.execute<{ id: string; lockVersion: number }>(sql`
-        insert into ${contentItems} (kind, title, slug)
-        values (${projectKind}, ${fields.title ?? null}, ${fields.slug ?? null})
+        insert into ${contentItems} (kind, title, slug, body)
+        values (${projectKind}, ${fields.title ?? null}, ${fields.slug ?? null}, ${fields.body ?? null})
         returning id, lock_version as "lockVersion"
       `);
       await tx.insert(projects).values({ id: root.id, summary: fields.summary, contribution: fields.contribution });
@@ -182,7 +216,13 @@ export async function updateDraft(request: Request, db: NodePgDatabase, config: 
     }, async (tx) => {
       const scope = and(eq(contentItems.id, id), eq(contentItems.kind, projectKind), eq(contentItems.publicationStatus, "draft"));
       const [root] = await tx.update(contentItems)
-        .set({ title: fields.title, slug: fields.slug, updatedAt: sql`now()`, lockVersion: sql`${contentItems.lockVersion} + 1` })
+        .set({
+          title: fields.title,
+          slug: fields.slug,
+          ...(fields.body !== undefined ? { body: fields.body } : {}),
+          updatedAt: sql`now()`,
+          lockVersion: sql`${contentItems.lockVersion} + 1`,
+        })
         .where(and(scope, eq(contentItems.lockVersion, lockVersion)))
         .returning({ id: contentItems.id, lockVersion: contentItems.lockVersion });
       if (!root) {

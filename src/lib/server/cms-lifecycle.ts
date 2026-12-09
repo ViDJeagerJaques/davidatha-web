@@ -8,7 +8,7 @@ import { requireFullAdmin } from "./authorization";
 import { runCmsMutation, type ProjectLifecycleAction } from "./cms-idempotency";
 import {
   authorizeCmsMutation, CmsFailure, isCmsId, isInputRecord, isWritableVersion,
-  mapCmsFailure, validateProjectTaxonomy, type CmsSaveResult, type CmsTransaction,
+  mapCmsFailure, validateEmbeddedMedia, validateProjectTaxonomy, type CmsSaveResult, type CmsTransaction,
 } from "./cms-draft";
 import {
   evaluateProtectedContentAccess, evaluatePublicContentAccess, VISIBILITIES,
@@ -30,6 +30,7 @@ const projectFields = {
   id: contentItems.id,
   slug: contentItems.slug,
   title: contentItems.title,
+  body: contentItems.body,
   publicationStatus: contentItems.publicationStatus,
   visibility: contentItems.visibility,
   lockVersion: contentItems.lockVersion,
@@ -83,8 +84,8 @@ export async function mutateProjectLifecycle(
     }, async (tx) => {
       const scope = and(eq(contentItems.id, id), eq(contentItems.kind, "project"));
       const [root] = await tx.select({
-        slug: contentItems.slug, title: contentItems.title, publicationStatus: contentItems.publicationStatus,
-        visibility: contentItems.visibility, lockVersion: contentItems.lockVersion,
+        slug: contentItems.slug, title: contentItems.title, body: contentItems.body,
+        publicationStatus: contentItems.publicationStatus, visibility: contentItems.visibility, lockVersion: contentItems.lockVersion,
       }).from(contentItems).where(scope).for("update");
       if (!root) throw new CmsFailure("NOT_FOUND");
       if (root.lockVersion !== lockVersion) throw new CmsFailure("CONFLICT");
@@ -107,6 +108,7 @@ export async function mutateProjectLifecycle(
         throw new CmsFailure("INVALID_INPUT");
       }
       if (requiresConfirmation || action === "restore") await validateStoredRelations(tx, id);
+      if (requiresConfirmation) await validateEmbeddedMedia(tx, root.body);
 
       const [saved] = await tx.update(contentItems).set({
         publicationStatus: nextStatus === status ? undefined : nextStatus,
@@ -148,9 +150,9 @@ export async function previewProject(request: Request, db: NodePgDatabase, confi
       return Response.json({ error: "NOT_FOUND" }, { status: 404, headers: noStore });
     }
     return Response.json({
-      id: project.id, kind: "project", slug: project.slug, title: project.title, summary: project.summary,
-      contribution: project.contribution, lockVersion: project.lockVersion, visibility: project.visibility,
-      publicationStatus: project.publicationStatus, publishedAt: project.publishedAt,
+      id: project.id, kind: "project", slug: project.slug, title: project.title, body: project.body,
+      summary: project.summary, contribution: project.contribution, lockVersion: project.lockVersion,
+      visibility: project.visibility, publicationStatus: project.publicationStatus, publishedAt: project.publishedAt,
     }, { headers: noStore });
   } catch {
     return Response.json({ error: "UPSTREAM_UNAVAILABLE" }, { status: 503, headers: noStore });

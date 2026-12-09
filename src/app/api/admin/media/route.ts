@@ -17,8 +17,8 @@ async function handle(request: Request) {
         { status: 403, headers: { "Cache-Control": "no-store" } },
       );
     }
-    const r2Config = r2Environment(process.env);
-    const r2Client = createR2Client(r2Config);
+    const r2Config = canonical.method === "GET" ? undefined : r2Environment(process.env);
+    const r2Client = r2Config ? createR2Client(r2Config) : undefined;
     const connection = await connectDatabase();
     try {
       return await adminMediaRequest(canonical, {
@@ -28,7 +28,7 @@ async function handle(request: Request) {
         r2Config,
       });
     } finally {
-      r2Client.destroy();
+      r2Client?.destroy();
       await connection.close();
     }
   } catch {

@@ -27,8 +27,8 @@ export async function adminMediaRequest(
   deps: {
     db: NodePgDatabase;
     authConfig: AuthConfig;
-    r2Client: S3Client;
-    r2Config: R2Config;
+    r2Client?: S3Client;
+    r2Config?: R2Config;
     prefix?: string;
     remoteAddress?: string | null;
   },
@@ -56,6 +56,10 @@ export async function adminMediaRequest(
   const auth = await requireFullAdmin(request.headers, deps.db, deps.authConfig);
   if (!auth.ok) {
     return respond({ ok: false, error: { code: auth.code, requestId } }, auth.status);
+  }
+
+  if (!deps.r2Client || !deps.r2Config) {
+    return respond({ ok: false, error: { code: "MEDIA_UNAVAILABLE", requestId } }, 503);
   }
 
   const identityBucket = resolveClientIdentityBucket(request.headers, {
