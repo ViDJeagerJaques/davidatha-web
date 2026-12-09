@@ -2,6 +2,7 @@ import type { AdminActor } from "./authorization.ts";
 
 export const CONTENT_KINDS = [
   "profile",
+  "now_activity",
   "now_entry",
   "project",
   "course_syllabus",

@@ -57,6 +57,13 @@
       "when": 1796814114413,
       "tag": "0007_cms_rich_text_body",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796831057643,
+      "tag": "0008_profile_now_foundation",
+      "breakpoints": true
     }
   ]
 }

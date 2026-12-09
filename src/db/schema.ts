@@ -38,13 +38,17 @@ export const contentItems = pgTable("content_items", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   // The reverse FK is added in SQL because Drizzle Kit does not express DEFERRABLE.
   projectRef: uuid("project_ref").generatedAlwaysAs(sql`case when kind = 'project' then id end`),
+  profileRef: uuid("profile_ref").generatedAlwaysAs(sql`case when kind = 'profile' then id end`),
+  nowActivityRef: uuid("now_activity_ref").generatedAlwaysAs(sql`case when kind = 'now_activity' then id end`),
 }, (table) => [
   unique("content_items_id_kind_unique").on(table.id, table.kind),
   uniqueIndex("content_items_kind_slug_unique").on(table.kind, table.slug).where(sql`${table.slug} is not null`),
   index("content_items_publication_visibility_kind_idx").on(table.publicationStatus, table.visibility, table.kind),
   index("content_items_scheduled_at_idx").on(table.scheduledAt),
   index("content_items_project_ref_idx").on(table.projectRef),
-  check("content_items_supported_kind", sql`${table.kind} in ('project')`),
+  index("content_items_profile_ref_idx").on(table.profileRef),
+  index("content_items_now_activity_ref_idx").on(table.nowActivityRef),
+  check("content_items_supported_kind", sql`${table.kind} in ('project', 'profile', 'now_activity')`),
   check("content_items_lock_version_nonnegative", sql`${table.lockVersion} >= 0`),
   check("content_items_sort_order_nonnegative", sql`${table.sortOrder} >= 0`),
   check("content_items_status_timestamps", sql`
@@ -182,4 +186,82 @@ export const mediaUsageBuckets = pgTable("media_usage_buckets", {
   check("media_usage_buckets_reserved_nonnegative", sql`${table.reservedBytes} >= 0`),
   check("media_usage_buckets_class_a_nonnegative", sql`${table.classAOps} >= 0`),
   check("media_usage_buckets_class_b_nonnegative", sql`${table.classBOps} >= 0`),
+]);
+
+export const profiles = pgTable("profiles", {
+  id: uuid("id").primaryKey(),
+  headline: text("headline"),
+  bio: text("bio"),
+  photoId: uuid("photo_id").references(() => mediaAssets.id, { onDelete: "restrict" }),
+  cvMediaId: uuid("cv_media_id").references(() => mediaAssets.id, { onDelete: "restrict" }),
+  rootKind: text("root_kind").generatedAlwaysAs(sql`'profile'::text`).notNull(),
+}, (table) => [
+  foreignKey({
+    name: "profiles_matching_root_fk",
+    columns: [table.id, table.rootKind],
+    foreignColumns: [contentItems.id, contentItems.kind],
+  }).onDelete("restrict").onUpdate("restrict"),
+  index("profiles_photo_id_idx").on(table.photoId),
+  index("profiles_cv_media_id_idx").on(table.cvMediaId),
+]);
+
+export const nowActivities = pgTable("now_activities", {
+  id: uuid("id").primaryKey(),
+  periodLabel: text("period_label"),
+  activitySummary: text("activity_summary"),
+  rootKind: text("root_kind").generatedAlwaysAs(sql`'now_activity'::text`).notNull(),
+}, (table) => [
+  foreignKey({
+    name: "now_activities_matching_root_fk",
+    columns: [table.id, table.rootKind],
+    foreignColumns: [contentItems.id, contentItems.kind],
+  }).onDelete("restrict").onUpdate("restrict"),
+]);
+
+export const profileSocialLinks = pgTable("profile_social_links", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  profileId: uuid("profile_id").notNull().references(() => profiles.id, { onDelete: "restrict" }),
+  platform: text("platform").notNull(),
+  label: text("label").notNull(),
+  url: text("url").notNull(),
+  sortOrder: integer("sort_order").default(0).notNull(),
+}, (table) => [
+  index("profile_social_links_profile_idx").on(table.profileId, table.sortOrder),
+  check("profile_social_links_platform_nonblank", sql`length(trim(${table.platform})) > 0`),
+  check("profile_social_links_label_nonblank", sql`length(trim(${table.label})) > 0`),
+  check("profile_social_links_url_nonblank", sql`length(trim(${table.url})) > 0`),
+  check("profile_social_links_sort_order_nonnegative", sql`${table.sortOrder} >= 0`),
+]);
+
+export const profileCertificates = pgTable("profile_certificates", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  profileId: uuid("profile_id").notNull().references(() => profiles.id, { onDelete: "restrict" }),
+  title: text("title").notNull(),
+  issuer: text("issuer").notNull(),
+  issuedDate: text("issued_date"),
+  credentialUrl: text("credential_url"),
+  evidenceId: uuid("evidence_id").references(() => mediaAssets.id, { onDelete: "restrict" }),
+  sortOrder: integer("sort_order").default(0).notNull(),
+}, (table) => [
+  index("profile_certificates_profile_idx").on(table.profileId, table.sortOrder),
+  index("profile_certificates_evidence_idx").on(table.evidenceId),
+  check("profile_certificates_title_nonblank", sql`length(trim(${table.title})) > 0`),
+  check("profile_certificates_issuer_nonblank", sql`length(trim(${table.issuer})) > 0`),
+  check("profile_certificates_sort_order_nonnegative", sql`${table.sortOrder} >= 0`),
+]);
+
+export const profileContactMethods = pgTable("profile_contact_methods", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  profileId: uuid("profile_id").notNull().references(() => profiles.id, { onDelete: "restrict" }),
+  methodType: text("method_type").notNull(),
+  label: text("label").notNull(),
+  value: text("value").notNull(),
+  publicAllowed: boolean("public_allowed").default(false).notNull(),
+  sortOrder: integer("sort_order").default(0).notNull(),
+}, (table) => [
+  index("profile_contact_methods_profile_idx").on(table.profileId, table.sortOrder),
+  check("profile_contact_methods_type_nonblank", sql`length(trim(${table.methodType})) > 0`),
+  check("profile_contact_methods_label_nonblank", sql`length(trim(${table.label})) > 0`),
+  check("profile_contact_methods_value_nonblank", sql`length(trim(${table.value})) > 0`),
+  check("profile_contact_methods_sort_order_nonnegative", sql`${table.sortOrder} >= 0`),
 ]);
