@@ -9,7 +9,7 @@ import { requireFullAdmin } from "./authorization";
 import { runCmsMutation, type ProjectLifecycleAction } from "./cms-idempotency";
 import {
   authorizeCmsMutation, CmsFailure, isCmsId, isInputRecord, isWritableVersion,
-  mapCmsFailure, validateEmbeddedMedia, validateProjectTaxonomy, type CmsSaveResult, type CmsTransaction,
+  mapCmsFailure, validateEmbeddedMedia, validateMediaAssetsForVisibility, validateProjectTaxonomy, type CmsSaveResult, type CmsTransaction,
 } from "./cms-draft";
 import {
   evaluateProtectedContentAccess, evaluatePublicContentAccess, VISIBILITIES,
@@ -90,7 +90,11 @@ export async function mutateProjectLifecycle(
       }).from(contentItems).where(scope).for("update");
       if (!root) throw new CmsFailure("NOT_FOUND");
       if (root.lockVersion !== lockVersion) throw new CmsFailure("CONFLICT");
-      const [subtype] = await tx.select({ summary: projects.summary, contribution: projects.contribution })
+      const [subtype] = await tx.select({
+        summary: projects.summary,
+        contribution: projects.contribution,
+        coverMediaId: projects.coverMediaId,
+      })
         .from(projects).where(eq(projects.id, id)).for("share");
       if (!subtype) throw new CmsFailure("NOT_FOUND");
       const { publicationStatus: status } = root;
@@ -111,6 +115,9 @@ export async function mutateProjectLifecycle(
       if (requiresConfirmation || action === "restore") await validateStoredRelations(tx, id);
       if (requiresConfirmation || (action === "visibility" && destination !== "private")) {
         await validateEmbeddedMedia(tx, root.body, destination);
+        if (subtype.coverMediaId) {
+          await validateMediaAssetsForVisibility(tx, [subtype.coverMediaId], destination);
+        }
       }
 
       const [saved] = await tx.update(contentItems).set({

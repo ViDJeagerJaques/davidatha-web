@@ -37,6 +37,8 @@ describe.skipIf(!pgBin && !disposableCI)("TASK-016 PostgreSQL root/subtype const
       await migrate(drizzle(owner), { migrationsFolder: "./drizzle" });
       const grants = await readFile("scripts/cms-runtime-grants.sql", "utf8");
       await owner.query(grants.replaceAll(':"runtime_role"', escapeIdentifier(runtimeRole)));
+      const projectGrants = await readFile("scripts/project-runtime-grants.sql", "utf8");
+      await owner.query(projectGrants.replaceAll(':"runtime_role"', escapeIdentifier(runtimeRole)));
     } else {
       if (process.env.VERCEL_ENV) throw new Error("Cloud targets disabled");
       for (const key of ["APP_ENV", "DATABASE_URL", "DATABASE_RUNTIME_URL"]) delete process.env[key];

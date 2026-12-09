@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigint, boolean, check, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, date, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { PUBLICATION_STATUSES, VISIBILITIES } from "../lib/server/content-policy";
 
 export const categories = pgTable("categories", {
@@ -62,6 +62,19 @@ export const projects = pgTable("projects", {
   id: uuid("id").primaryKey(),
   summary: text("summary"),
   contribution: text("contribution"),
+  team: text("team"),
+  aiAssistance: text("ai_assistance"),
+  background: text("background"),
+  objective: text("objective"),
+  method: text("method"),
+  startedOn: date("started_on", { mode: "string" }),
+  completedOn: date("completed_on", { mode: "string" }),
+  domainStatus: text("domain_status"),
+  documentation: text("documentation"),
+  demoUrl: text("demo_url"),
+  downloadUrl: text("download_url"),
+  featured: boolean("featured").default(false).notNull(),
+  coverMediaId: uuid("cover_media_id").references((): AnyPgColumn => mediaAssets.id, { onDelete: "restrict" }),
   rootKind: text("root_kind").generatedAlwaysAs(sql`'project'::text`).notNull(),
 }, (table) => [
   foreignKey({
@@ -69,6 +82,38 @@ export const projects = pgTable("projects", {
     columns: [table.id, table.rootKind],
     foreignColumns: [contentItems.id, contentItems.kind],
   }).onDelete("restrict").onUpdate("restrict"),
+  index("projects_cover_media_idx").on(table.coverMediaId),
+  check(
+    "projects_period_order",
+    sql`${table.startedOn} is null or ${table.completedOn} is null or ${table.completedOn} >= ${table.startedOn}`,
+  ),
+]);
+
+export const projectTechnologies = pgTable("project_technologies", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "restrict" }),
+  name: text("name").notNull(),
+  sortOrder: integer("sort_order").default(0).notNull(),
+}, (table) => [
+  unique("project_technologies_project_name_unique").on(table.projectId, table.name),
+  index("project_technologies_project_idx").on(table.projectId),
+  check("project_technologies_name_nonblank", sql`length(trim(${table.name})) > 0`),
+  check("project_technologies_sort_order_nonnegative", sql`${table.sortOrder} >= 0`),
+]);
+
+export const repositoryReferences = pgTable("repository_references", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "restrict" }),
+  url: text("url").notNull(),
+  label: text("label"),
+  source: text("source").default("manual").notNull(),
+  sortOrder: integer("sort_order").default(0).notNull(),
+}, (table) => [
+  unique("repository_references_project_url_unique").on(table.projectId, table.url),
+  index("repository_references_project_idx").on(table.projectId),
+  check("repository_references_url_nonblank", sql`length(trim(${table.url})) > 0`),
+  check("repository_references_source_nonblank", sql`length(trim(${table.source})) > 0`),
+  check("repository_references_sort_order_nonnegative", sql`${table.sortOrder} >= 0`),
 ]);
 
 export const contentCategories = pgTable("content_categories", {

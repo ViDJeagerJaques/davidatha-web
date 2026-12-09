@@ -64,6 +64,13 @@
       "when": 1796831057643,
       "tag": "0008_profile_now_foundation",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796834570942,
+      "tag": "0009_project_portfolio_foundation",
+      "breakpoints": true
     }
   ]
 }
