@@ -16,6 +16,8 @@ export const AUDIT_ACTIONS = [
   "cms.draft_create",
   "cms.draft_update",
   "cms.lifecycle",
+  "cms.profile_save",
+  "cms.now_save",
   "rate_limit.exceeded",
   "media.authorize_upload",
   "media.finalize_upload",

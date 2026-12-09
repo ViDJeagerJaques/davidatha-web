@@ -190,8 +190,10 @@ describe.skipIf(!pgBin && !disposableCI)("TASK-016 PostgreSQL root/subtype const
     const id = await runtimeRoot(owner);
     await project(owner, id);
     await owner.query("COMMIT");
-    await expect(owner.query("update content_items set kind='profile' where id=$1", [id]))
+    await expect(owner.query("update content_items set kind='unsupported_kind' where id=$1", [id]))
       .rejects.toMatchObject({ code: "23514", constraint: "content_items_supported_kind" });
+    await expect(owner.query("update content_items set kind='profile' where id=$1", [id]))
+      .rejects.toMatchObject({ code: "23001", constraint: "projects_matching_root_fk" });
     await expect(owner.query("update content_items set id=$2 where id=$1", [id, randomUUID()]))
       .rejects.toMatchObject({ code: "23001", constraint: "projects_matching_root_fk" });
     await expect(owner.query("update projects set id=$2 where id=$1", [id, randomUUID()]))
