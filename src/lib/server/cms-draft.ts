@@ -159,6 +159,7 @@ async function syncEmbeddedMediaLinks(
   contentId: string,
   assetIds: string[],
   replace: boolean,
+  previousBody?: string | null,
 ) {
   if (!replace && assetIds.length === 0) return;
 
@@ -171,7 +172,10 @@ async function syncEmbeddedMediaLinks(
 
   const existingIds = new Set(existing.map((row) => row.mediaId));
   const desiredIds = new Set(assetIds);
-  const toRemove = [...existingIds].filter((mediaId) => !desiredIds.has(mediaId));
+  const priorParsed = parseStoredRichTextResult(previousBody);
+  const previousBodyIds = new Set(priorParsed.ok ? extractMediaAssetIds(priorParsed.doc) : []);
+  // Only remove links that were previously owned by the rich-text body; preserve independent attachments.
+  const toRemove = [...existingIds].filter((mediaId) => previousBodyIds.has(mediaId) && !desiredIds.has(mediaId));
   const toAdd = assetIds.filter((mediaId) => !existingIds.has(mediaId));
 
   if (toRemove.length > 0) {
@@ -200,11 +204,12 @@ async function writeRelations(
   fields: DraftFields,
   replace: boolean,
   targetVisibility: Visibility,
+  previousBody?: string | null,
 ) {
   await validateProjectTaxonomy(tx, fields);
   if (fields.body !== undefined) {
     const assetIds = await validateEmbeddedMedia(tx, fields.body, targetVisibility);
-    await syncEmbeddedMediaLinks(tx, id, assetIds, replace);
+    await syncEmbeddedMediaLinks(tx, id, assetIds, replace, previousBody);
   }
   if (fields.categoryIds) {
     if (replace) await tx.delete(contentCategories).where(eq(contentCategories.contentId, id));
@@ -276,6 +281,9 @@ export async function updateDraft(request: Request, db: NodePgDatabase, config: 
       operation: "draft.update", key: input.idempotencyKey, actorRef: auth.actor.userId, input: { id, lockVersion, fields },
     }, async (tx) => {
       const scope = and(eq(contentItems.id, id), eq(contentItems.kind, projectKind), eq(contentItems.publicationStatus, "draft"));
+      const [prior] = fields.body !== undefined
+        ? await tx.select({ body: contentItems.body }).from(contentItems).where(scope).for("update")
+        : [];
       const [root] = await tx.update(contentItems)
         .set({
           title: fields.title,
@@ -293,7 +301,7 @@ export async function updateDraft(request: Request, db: NodePgDatabase, config: 
       if (fields.summary !== undefined || fields.contribution !== undefined) {
         await tx.update(projects).set({ summary: fields.summary, contribution: fields.contribution }).where(eq(projects.id, id));
       }
-      await writeRelations(tx, id, fields, true, root.visibility);
+      await writeRelations(tx, id, fields, true, root.visibility, prior?.body);
       await recordSecurityAudit(tx, { action: "cms.draft_update", outcome: "success", actorRef: auth.actor.userId, targetRef: id });
       return { id: root.id, lockVersion: root.lockVersion };
     });

@@ -6,7 +6,7 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Client, escapeIdentifier } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { contentItems, contentMedia, mediaAssets } from "../../src/db/schema";
-import { buildDraftUpdatePatch, parseStoredRichTextResult, resolveSaveDraftIntent } from "../../src/lib/rich-text";
+import { buildDraftUpdatePatch, parseStoredRichTextResult, resolveLifecycleIntent, resolveSaveDraftIntent } from "../../src/lib/rich-text";
 import {
   adminContentDetailRequest,
   adminContentListRequest,
@@ -658,5 +658,119 @@ describe.skipIf(!pgBin && !disposableCI)("TASK-021 rich text CMS integration on 
       emptyBodyId,
     );
     expect(emptyBodyPublish.status).toBe(200);
+
+    // CodeRabbit 6262417145 Finding 3: Archive lost response retry reuses key and replays committed result
+    const archiveIntent = resolveLifecycleIntent(null, "archive", 1, () => cmsKey());
+    const archiveRes1 = await adminContentDetailRequest(
+      new Request(`${origin}/api/admin/content/${emptyBodyId}`, {
+        method: "POST",
+        headers: { origin, cookie: fullCookie, "content-type": "application/json" },
+        body: JSON.stringify({
+          lockVersion: archiveIntent.lockVersion,
+          action: "archive",
+          idempotencyKey: archiveIntent.idempotencyKey,
+        }),
+      }),
+      db,
+      config,
+      emptyBodyId,
+    );
+    expect(archiveRes1.status).toBe(200);
+    const archiveRetryIntent = resolveLifecycleIntent(archiveIntent, "archive", 1, () => cmsKey());
+    expect(archiveRetryIntent.idempotencyKey).toBe(archiveIntent.idempotencyKey);
+    const archiveResRetry = await adminContentDetailRequest(
+      new Request(`${origin}/api/admin/content/${emptyBodyId}`, {
+        method: "POST",
+        headers: { origin, cookie: fullCookie, "content-type": "application/json" },
+        body: JSON.stringify({
+          lockVersion: archiveRetryIntent.lockVersion,
+          action: "archive",
+          idempotencyKey: archiveRetryIntent.idempotencyKey,
+        }),
+      }),
+      db,
+      config,
+      emptyBodyId,
+    );
+    expect(archiveResRetry.status).toBe(200);
+    expect(((await archiveResRetry.json()) as { data: { lockVersion: number } }).data.lockVersion).toBe(2);
+
+    // CodeRabbit 6262417145 Finding 2: preserve independent attachment links when body removes body-owned media
+    const bodyAssetId = randomUUID();
+    const indepAssetId = randomUUID();
+    await drizzle(owner).insert(mediaAssets).values([
+      {
+        id: bodyAssetId,
+        stagingKey: `staging/${bodyAssetId}/${"a".repeat(32)}`,
+        objectKey: `final/${bodyAssetId}/v1-${"2".repeat(64)}`,
+        mimeType: "image/png",
+        sizeBytes: 120,
+        reservedBytes: 0,
+        sha256: "2".repeat(64),
+        visibility: "public",
+        distributionAllowed: true,
+        verificationStatus: "verified",
+        grantExpiresAt: new Date(Date.now() + 60_000),
+      },
+      {
+        id: indepAssetId,
+        stagingKey: `staging/${indepAssetId}/${"f".repeat(32)}`,
+        objectKey: `final/${indepAssetId}/v1-${"1".repeat(64)}`,
+        mimeType: "image/png",
+        sizeBytes: 120,
+        reservedBytes: 0,
+        sha256: "1".repeat(64),
+        visibility: "public",
+        distributionAllowed: true,
+        verificationStatus: "verified",
+        grantExpiresAt: new Date(Date.now() + 60_000),
+      },
+    ]);
+    const splitDraftRes = await adminContentListRequest(
+      new Request(`${origin}/api/admin/content`, {
+        method: "POST",
+        headers: { origin, cookie: fullCookie, "content-type": "application/json" },
+        body: JSON.stringify({
+          kind: "project",
+          idempotencyKey: cmsKey(),
+          domainFields: {
+            title: "Draft Split Links",
+            slug: `split-${randomUUID().slice(0, 8)}`,
+            body: { type: "doc", content: [{ type: "mediaAsset", attrs: { assetId: bodyAssetId } }] },
+          },
+        }),
+      }),
+      db,
+      config,
+    );
+    expect(splitDraftRes.status).toBe(201);
+    const splitDraftId = ((await splitDraftRes.json()) as { data: { id: string } }).data.id;
+    await drizzle(owner).insert(contentMedia).values({
+      contentId: splitDraftId,
+      mediaId: indepAssetId,
+      purpose: "attachment",
+      sortOrder: 0,
+    });
+    const clearBodyRes = await adminContentDetailRequest(
+      new Request(`${origin}/api/admin/content/${splitDraftId}`, {
+        method: "POST",
+        headers: { origin, cookie: fullCookie, "content-type": "application/json" },
+        body: JSON.stringify({
+          action: "update",
+          lockVersion: 0,
+          idempotencyKey: cmsKey(),
+          patch: { body: null },
+        }),
+      }),
+      db,
+      config,
+      splitDraftId,
+    );
+    expect(clearBodyRes.status).toBe(200);
+    const remainingAttachments = await db
+      .select({ mediaId: contentMedia.mediaId })
+      .from(contentMedia)
+      .where(and(eq(contentMedia.contentId, splitDraftId), eq(contentMedia.purpose, "attachment")));
+    expect(remainingAttachments).toEqual([{ mediaId: indepAssetId }]);
   }, 60_000);
 });

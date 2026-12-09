@@ -6,8 +6,11 @@ import { RichTextRenderer } from "@/components/rich-text/RichTextRenderer";
 import { TiptapEditor } from "@/components/rich-text/TiptapEditor";
 import {
   buildDraftUpdatePatch,
+  isDraftEditingDisabled,
   parseStoredRichTextResult,
+  resolveLifecycleIntent,
   resolveSaveDraftIntent,
+  type PendingLifecycleIntent,
   type PendingSaveIntent,
   type RichTextDoc,
 } from "@/lib/rich-text";
@@ -74,6 +77,7 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
   const editRevisionRef = useRef(0);
   const savedRevisionRef = useRef(0);
   const pendingSaveRef = useRef<PendingSaveIntent | null>(null);
+  const pendingArchiveRef = useRef<PendingLifecycleIntent | null>(null);
   const pickerOpenRef = useRef(false);
   const pickerRequestIdRef = useRef(0);
 
@@ -271,6 +275,13 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
   };
 
   const handleArchive = async () => {
+    const archiveIntent = resolveLifecycleIntent(
+      pendingArchiveRef.current,
+      "archive",
+      item.lockVersion,
+      () => `${Date.now()}.${crypto.randomUUID()}`,
+    );
+    pendingArchiveRef.current = archiveIntent;
     setLifecyclePending(true);
     setStatusMessage(null);
     try {
@@ -278,9 +289,9 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          lockVersion: item.lockVersion,
+          lockVersion: archiveIntent.lockVersion,
           action: "archive",
-          idempotencyKey: `${Date.now()}.${crypto.randomUUID()}`,
+          idempotencyKey: archiveIntent.idempotencyKey,
         }),
       });
       const payload = (await response.json()) as {
@@ -289,9 +300,13 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
         error?: { code: string };
       };
       if (!response.ok || !payload.ok || !payload.data) {
+        if (response.status >= 400 && response.status < 500) {
+          pendingArchiveRef.current = null;
+        }
         setStatusMessage(`Gagal mengarsipkan (${payload.error?.code ?? response.status}).`);
         return;
       }
+      pendingArchiveRef.current = null;
       setConfirmedTarget(null);
       setItem((prev) => ({
         ...prev,
@@ -400,6 +415,7 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
 
   const isDraft = item.publicationStatus === "draft";
   const isPublished = item.publicationStatus === "published";
+  const draftEditingDisabled = isDraftEditingDisabled(item.publicationStatus, lifecyclePending);
 
   return (
     <div className="space-y-6">
@@ -422,7 +438,7 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
             id="editor-title"
             type="text"
             value={title}
-            disabled={!isDraft}
+            disabled={draftEditingDisabled}
             onChange={(e) => {
               setTitle(e.target.value);
               markDirty();
@@ -438,7 +454,7 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
             id="editor-slug"
             type="text"
             value={slug}
-            disabled={!isDraft}
+            disabled={draftEditingDisabled}
             onChange={(e) => {
               setSlug(e.target.value);
               markDirty();
@@ -457,7 +473,7 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
             id="editor-summary"
             rows={2}
             value={summary}
-            disabled={!isDraft}
+            disabled={draftEditingDisabled}
             onChange={(e) => {
               setSummary(e.target.value);
               markDirty();
@@ -473,7 +489,7 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
             id="editor-contribution"
             rows={2}
             value={contribution}
-            disabled={!isDraft}
+            disabled={draftEditingDisabled}
             onChange={(e) => {
               setContribution(e.target.value);
               markDirty();
@@ -488,7 +504,7 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
         <TiptapEditor
           initialDoc={bodyDoc}
           initialParseFailed={!initialBodyParse.ok}
-          disabled={!isDraft}
+          disabled={draftEditingDisabled}
           onBodyLoadErrorChange={setBodyLoadError}
           onChange={(nextDoc) => {
             setBodyDoc(nextDoc);
@@ -502,7 +518,7 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
       <div className="flex flex-wrap items-center gap-3 border-t border-current/15 pt-4">
         <button
           type="button"
-          disabled={!isDraft || saveState === "saving"}
+          disabled={draftEditingDisabled || saveState === "saving"}
           onClick={handleSaveDraft}
           className="rounded border border-current px-4 py-2 text-sm font-medium hover:bg-current/10 disabled:opacity-50"
         >
@@ -625,11 +641,13 @@ export function AdminContentEditorClient({ initialItem }: { initialItem: AdminCo
                   </span>
                   <button
                     type="button"
+                    disabled={draftEditingDisabled}
                     onClick={() => {
+                      if (draftEditingDisabled) return;
                       insertMediaRef.current?.(asset.id, asset.originalName ?? undefined);
                       closeAssetPicker();
                     }}
-                    className="rounded border border-current/30 px-2 py-1 font-medium hover:bg-current/5"
+                    className="rounded border border-current/30 px-2 py-1 font-medium hover:bg-current/5 disabled:opacity-50"
                   >
                     Sisipkan
                   </button>

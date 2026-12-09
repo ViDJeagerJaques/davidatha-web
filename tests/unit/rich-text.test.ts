@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   buildDraftUpdatePatch,
   extractMediaAssetIds,
+  isDraftEditingDisabled,
   MAX_RICH_TEXT_DEPTH,
   MAX_RICH_TEXT_JSON_BYTES,
   MAX_RICH_TEXT_TEXT_LENGTH,
   parseStoredRichText,
   parseStoredRichTextResult,
+  resolveLifecycleIntent,
   resolveSaveDraftIntent,
   validateRichTextInput,
 } from "../../src/lib/rich-text";
@@ -225,5 +227,17 @@ describe("TASK-021 rich text AST validation and normalization", () => {
     expect(retrySame.idempotencyKey).toBe(intent1.idempotencyKey);
     const nextRevision = resolveSaveDraftIntent(intent1, 2, 0, () => `key-${++counter}`);
     expect(nextRevision.idempotencyKey).not.toBe(intent1.idempotencyKey);
+
+    // CodeRabbit 6262417145 Finding 1 & 3: draft controls disabled while pending & re-enabled on failure; archive intent reuse
+    expect(isDraftEditingDisabled("draft", false)).toBe(false);
+    expect(isDraftEditingDisabled("draft", true)).toBe(true);
+    expect(isDraftEditingDisabled("draft", false)).toBe(false);
+    expect(isDraftEditingDisabled("published", false)).toBe(true);
+
+    const archiveIntent1 = resolveLifecycleIntent(null, "archive", 1, () => `arch-${++counter}`);
+    const archiveRetry = resolveLifecycleIntent(archiveIntent1, "archive", 1, () => `arch-${++counter}`);
+    expect(archiveRetry.idempotencyKey).toBe(archiveIntent1.idempotencyKey);
+    const archiveNewVersion = resolveLifecycleIntent(archiveIntent1, "archive", 2, () => `arch-${++counter}`);
+    expect(archiveNewVersion.idempotencyKey).not.toBe(archiveIntent1.idempotencyKey);
   });
 });

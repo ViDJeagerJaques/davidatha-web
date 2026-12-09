@@ -416,3 +416,33 @@ export function resolveSaveDraftIntent(
     idempotencyKey: createKey(),
   };
 }
+
+export type PendingLifecycleIntent = {
+  action: string;
+  lockVersion: number;
+  idempotencyKey: string;
+};
+
+/**
+ * Reuses the same idempotency key and lockVersion when retrying a lifecycle action
+ * (such as archive) after a lost response or transient server error.
+ */
+export function resolveLifecycleIntent(
+  current: PendingLifecycleIntent | null,
+  action: string,
+  lockVersion: number,
+  createKey: () => string,
+): PendingLifecycleIntent {
+  if (current && current.action === action && current.lockVersion === lockVersion) {
+    return current;
+  }
+  return {
+    action,
+    lockVersion,
+    idempotencyKey: createKey(),
+  };
+}
+
+export function isDraftEditingDisabled(publicationStatus: string, lifecyclePending: boolean): boolean {
+  return publicationStatus !== "draft" || lifecyclePending;
+}
