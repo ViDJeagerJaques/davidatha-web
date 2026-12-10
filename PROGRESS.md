@@ -6,20 +6,19 @@ Checkpoint operasional lokal untuk handoff lintas sesi. Ikuti aturan [AGENTS.md]
 
 | Item | Status |
 |---|---|
-| Last updated | 10 Desember 2026 (TASK-061 implementasi selesai; Draft PR #20 dibuka pada HEAD `7c729af`) |
-| Active phase | Phase 07 — Development |
-| Active batch | Batch 08 — **Home, Admin & Logo Motion** (`TASK-061` Draft PR #20 dibuka; menunggu review). |
-| Active task | TASK-061 — Motion logo dan kontrol berhenti P0 (menunggu review PR #20; belum untuk merge). |
-| Last completed task | TASK-025 Completed — Admin dashboard dan pengaturan dasar (PR #19 merged pada `1116287`) |
-| Next task | Menunggu review pemilik atas Draft PR #20 (`TASK-061`). |
-| Main SHA | `111628778ee7a305c63dc0f7f8248701dc825704` |
-| Active branch | `codex-independent/task-061-logo-motion` |
-| Active PR | [Draft PR #20](https://github.com/ViDJeagerJaques/davidatha-web/pull/20) (`codex-independent/task-061-logo-motion`, HEAD `7c729af`) menuju `main` (siap untuk review, belum untuk merge). |
-| Last merged PR | [PR #19](https://github.com/ViDJeagerJaques/davidatha-web/pull/19), squash merge pada `111628778ee7a305c63dc0f7f8248701dc825704` |
-| CI status | Main pada `111628778ee7a305c63dc0f7f8248701dc825704`. |
-| Working tree | File terlacak bersih. `PROGRESS.md`, roadmap, dan laporan historis tetap lokal/untracked. |
-| Progress keseluruhan | 27 dari 63 task, **42,9%** |
-| Progress P0 | 27 dari 33 task, **81,8%** |
+| Last updated | 10 Desember 2026 (Batch 09 Completed: `TASK-026` PR #22 & `TASK-027` PR #23 merged; laporan penutupan Batch 09 disiapkan) |
+| Active phase | Phase 08 — Testing & Release Preparation (siap dimulai; belum dijalankan) |
+| Active batch | Batch 09 — **Maintenance & Recovery Readiness** (**Completed**; `TASK-026` dan `TASK-027` Completed). |
+| Last completed task | TASK-027 Completed — Backup dan disaster recovery dasar (PR #23 merged pada `25c1211`) |
+| Next task | Menunggu instruksi pemilik untuk memulai `TASK-028` (Regresi P0 dan release security gates). |
+| Main SHA | `25c1211767efaf6c2461fe0a4bf95348e5f6e161` |
+| Active branch | `codex-independent/batch-09-closure-reports` |
+| Active PR | Laporan penutupan Batch 09 menuju `main` (siap untuk review, belum untuk merge). |
+| Last merged PR | [PR #23](https://github.com/ViDJeagerJaques/davidatha-web/pull/23), squash merge pada `25c1211767efaf6c2461fe0a4bf95348e5f6e161` |
+| CI status | Main pada `25c1211767efaf6c2461fe0a4bf95348e5f6e161` ([Main CI #69 / 48478161898](https://github.com/ViDJeagerJaques/davidatha-web/actions/runs/48478161898), `success`). |
+| Working tree | File terlacak bersih. Laporan historis Batch 05/06 tetap lokal/untracked. |
+| Progress keseluruhan | 30 dari 63 task, **47,6%** |
+| Progress P0 | 30 dari 33 task, **90,9%** |
 
 Jumlah task dan status batch mengikuti [MASTER_ROADMAP.md lokal](docs/development/MASTER_ROADMAP.md#3-checkpoint-eksekusi). Snapshot task di TASKS.md dan status eksekusi pascamerge dilacak melalui roadmap serta bukti PR.
 
@@ -31,18 +30,19 @@ Jumlah task dan status batch mengikuti [MASTER_ROADMAP.md lokal](docs/developmen
 - **TASK-016.** Migration `0004` menyediakan root, junction dan subset Project teks. FK komposit dan deferred FK memastikan pasangan root/subtype saat commit. Draft dapat belum lengkap. [PR #8](https://github.com/ViDJeagerJaques/davidatha-web/pull/8)
 - **TASK-017.** Lifecycle, visibility, preview no-store, Trash dan restore tersedia pada subset Project teks. FullAdmin mengonfirmasi distribusi secara eksplisit. Public DTO memakai allowlist. [PR #9](https://github.com/ViDJeagerJaques/davidatha-web/pull/9)
 - **TASK-018.** Migration `0005` menyediakan ledger idempotency untuk mutasi Draft dan lifecycle. Replay memakai key yang sama, authorization terbaru dan hasil minimal. Mutasi, audit dan ledger atomik di PostgreSQL. Finalize, backup dan restore eksternal baru dibuktikan pada tingkat kontrak. [PR #10](https://github.com/ViDJeagerJaques/davidatha-web/pull/10)
+- **Backup dan disaster recovery (Batch 09).** Kebijakan & runbook (`TASK-026`, `PR #22`) serta implementasi dasar (`TASK-027`, `PR #23`): manifest `v1.0.0` `HMAC-SHA256`, enkripsi `AES-256-GCM` + KDF `HKDF-SHA256`, operator script `scripts/backup-operator.mjs` (`pnpm backup:op`), gerbang audit `backup.restore_drill` (`REV-29`), dan `distribution_hold` fail-closed tanpa memulihkan sesi lama (`OD-05`). [Laporan Batch 09](docs/development/reports/BATCH-09_backup_disaster_recovery.md)
 
 ## Active work
 
 | Item | Checkpoint |
 |---|---|
-| Objective | Penutupan Batch 06B & keseluruhan Batch 06 (`TASK-019`, `TASK-020` Completed). |
-| Scope | Migration `0006`, `media-runtime-grants.sql`, persistent PostgreSQL quota/ops, `ALG-010` + `distribution_hold` otoritatif, lock-first cleanup, dan laporan Batch 06B. |
-| Implementation status | **Completed** (`PR #13` merged pada `2714bb7e2ef1d53f90b83cc42557dde6ac9aafff`; laporan `BATCH-06B_TASK-020_media_upload_private_distribution.md` dan `BATCH-06B_media_storage.md` dibuat). |
-| File relevan | `drizzle/0006_media_assets_and_quota.sql`, `scripts/media-runtime-grants.sql`, `src/lib/server/media-service.ts`, `src/lib/server/media-quota.ts`, `src/lib/server/media-validation.ts`, `src/lib/server/media-delivery-http.ts`, `src/lib/server/admin-media-http.ts`, `src/lib/server/r2-storage.ts`. |
-| Pekerjaan tersisa | Memulai Batch 07 (`TASK-021`) setelah persetujuan pemilik; residual production release gates tetap berlaku. |
-| Pengujian terakhir | `lint`, `typecheck`, `test` (30/30), `media-regression.test.ts` (1/1), `media-distribution.test.ts` (1/1 pada `davidatha-dev`), `build`, `git diff --check`, [PR #13 CI](https://github.com/ViDJeagerJaques/davidatha-web/actions/runs/48075913696), [Main CI](https://github.com/ViDJeagerJaques/davidatha-web/actions/runs/48076988818). |
-| Pengujian belum dijalankan | Integrasi editor penuh (`TASK-021`), verifikasi R2/billing produksi (residual production release gates). |
+| Objective | Penutupan Batch 09 — Backup & Disaster Recovery (`TASK-026`, `TASK-027` Completed). |
+| Scope | Kebijakan `BACKUP_RESTORE.md` (`TASK-026`), `backup-crypto.ts`, `backup-service.ts`, `admin-backup-http.ts`, `/admin/backup`, `scripts/backup-operator.mjs`, serta laporan konsolidasi Batch 09. |
+| Implementation status | **Completed** (`PR #22` merged `a262ed6`; `PR #23` merged `25c1211`; CI `main` `#69` / `48478161898` `success`). |
+| File relevan | `docs/development/BACKUP_RESTORE.md`, `src/lib/server/backup-crypto.ts`, `src/lib/server/backup-service.ts`, `src/lib/server/admin-backup-http.ts`, `scripts/backup-operator.mjs`, `src/app/admin/backup/page.tsx`. |
+| Pekerjaan tersisa | Memulai Phase 08 (`TASK-028` Regresi P0 & release security gates) setelah persetujuan pemilik; residual checklist pemilik `TASK-026` dan drill R2 nyata (`TASK-028`) tetap terbuka. |
+| Pengujian terakhir | `lint`, `typecheck`, `test` (51/51), `test:integration` (17/17 aktif; `runtime-disposable.test.ts` 2 skipped), `playwright` (20/20), `build`, `peers check`, `git diff --check`, [PR #23 CI #68](https://github.com/ViDJeagerJaques/davidatha-web/actions/runs/48476283196), [Main CI #69](https://github.com/ViDJeagerJaques/davidatha-web/actions/runs/48478161898). |
+| Pengujian belum dijalankan | Drill media R2 nyata `davidatha-dev` (gate `TASK-028`), verifikasi checklist ruang Google Drive `>= 7 GB` & key offline pemilik. |
 
 ## Approved decisions
 
@@ -76,7 +76,7 @@ Jumlah task dan status batch mengikuti [MASTER_ROADMAP.md lokal](docs/developmen
 - **R2 dan lisensi.** Verifikasi staging/final, akses delivery, stale grant, concurrency, conditional promotion, checksum, budget controls, biaya dan fallback masih terbuka. Pertahankan attachment gate dan hak distribusi. Billing alert tidak dianggap spending cap. Ambang budget guard provider masih memerlukan keputusan pemilik.
 - **CMS dan distribusi.** Bukti acceptance terbatas pada subset Project teks. Modul Project/Profile lengkap, CMS UI, preview UI, validator/DTO dan aturan domain termasuk taxonomy, serta integrasi search, sitemap, CDN/cache invalidation dan media mengikuti task terkait. Coverage penuh FR-132/AC-132 masih menunggu integrasi modul.
 - **Idempotency.** Pertahankan 24 jam replay berbasis waktu server dengan toleransi masa depan maksimal 5 menit. Ledger SELECT/INSERT untuk runtime, cleanup manual eligible setelah 30 hari dan mengikuti TASK-057. Secret HMAC khusus stabil antar-instance per environment dan memakai rotasi overlap. [Prosedur HMAC](docs/development/ENVIRONMENT.md#konfigurasi-idempotency-cms)
-- **Backup dan restore.** Kontrak identitas bukan bukti efek eksternal. Rekonsiliasi outcome ambigu sebelum mencoba ulang. Backup aktual, restore drill, cleanup produksi, RPO/RTO dan jadwal backup masih terbuka. Pertahankan OD-04, OD-05 dan TASK-057 sebelum gate rilis terkait.
+- **Backup dan restore.** Kontrak identitas bukan bukti efek eksternal. Rekonsiliasi outcome ambigu sebelum mencoba ulang. Restore drill terisolasi sudah terbukti di `TASK-027` pada dataset sintetis, sementara backup aktual terjadwal, RPO/RTO (masih perkiraan), dan cleanup produksi tetap terbuka. Pertahankan OD-04, OD-05 dan TASK-057 sebelum gate rilis terkait.
 - **Retensi dan hak akses.** Pertahankan tiga backup valid terenkripsi terakhir. Cleanup data atau media memerlukan pemeriksaan eligibility dan dependency. Fresh reauthentication berlaku untuk approval/promosi restore melalui CMS. Jalur operator memakai credential dan otorisasi tersendiri.
 - **Dependency hasil review.** Versi exact Better Auth dan QR generator mengikuti konfigurasi repository yang disetujui. Perubahan dependency, konfigurasi produksi dan provisioning akun admin asli memerlukan approval sesuai scope.
 - **Rilis P0.** First paint cold/warm dengan CSP produksi, performance budget transfer halaman, Lighthouse dan Core Web Vitals, ESLint EOL, serta evaluasi enforcement branch protection/required checks tetap terbuka.
@@ -84,9 +84,9 @@ Jumlah task dan status batch mengikuti [MASTER_ROADMAP.md lokal](docs/developmen
 
 ## Next action
 
-1. Menunggu review pemilik atas Draft PR `TASK-020` beserta hasil Foundation CI pada HEAD terbaru.
-2. Setelah merge disetujui dan CI `main` lulus, buat laporan `BATCH-06B_TASK-020_media_upload_private_distribution.md` dan `BATCH-06B_media_storage.md` serta perbarui `MASTER_ROADMAP.md`.
-3. Stop condition saat ini adalah **Ready for Review** untuk `TASK-020`. Jangan merge, menerapkan migration ke database permanen, menyentuh produksi, atau memulai Batch 07.
+1. Menunggu review pemilik atas Draft PR #24 (laporan penutupan Batch 09) beserta hasil Foundation CI pada HEAD terbaru.
+2. Setelah merge disetujui dan CI `main` lulus, Batch 09 resmi selesai dan langkah berikutnya adalah `TASK-028` (Phase 08) setelah instruksi eksplisit pemilik.
+3. Stop condition saat ini adalah **Ready for Review** untuk PR #24. Jangan merge, jangan memulai `TASK-028`, jangan menyentuh produksi.
 
 Pada handoff dengan working tree berbeda, periksa perubahan yang belum dikomit dan status PR/CI sebelum menentukan task aktif. Gunakan branch serta SHA aktual sebagai dasar pembaruan snapshot.
 
