@@ -155,6 +155,8 @@ describe.skipIf(!pgBin)("TASK-020 F-01..F-10 regression tests on disposable Post
       await grantAuthFixture(fixture);
       await applySqlGrants(fixture.owner, "scripts/cms-runtime-grants.sql", fixture.runtime);
       await applySqlGrants(fixture.owner, "scripts/media-runtime-grants.sql", fixture.runtime);
+      await applySqlGrants(fixture.owner, "scripts/profile-runtime-grants.sql", fixture.runtime);
+      await applySqlGrants(fixture.owner, "scripts/project-runtime-grants.sql", fixture.runtime);
       await Promise.all([runtimeA.connect(), runtimeB.connect(), operator.connect()]);
 
       process.env.CMS_IDEMPOTENCY_HMAC_KEY = randomBytes(32).toString("hex");
@@ -507,6 +509,18 @@ describe.skipIf(!pgBin)("TASK-020 F-01..F-10 regression tests on disposable Post
       expect(stub.store.has(expectedOrphanFinalKey)).toBe(true);
 
       await reconcileExpiredMediaReservations(dbA, expiredAt);
+      const orphanEligibleAt = new Date(Math.max(Date.now(), expiredAt.getTime()) + 8 * 86_400_000);
+      const youngCleanup = await reconcileAndCleanupOrphanMedia({
+        db: dbA,
+        r2Client: stub.client,
+        r2Config,
+        actorUserId: "admin-1",
+        requestId: "r-clean-young",
+        now: expiredAt,
+      });
+      expect(youngCleanup.cleanedCount).toBe(0);
+      expect(stub.store.has(expectedOrphanFinalKey)).toBe(true);
+
       stub.setFailDelete(true);
       const failedCleanup = await reconcileAndCleanupOrphanMedia({
         db: dbA,
@@ -514,7 +528,7 @@ describe.skipIf(!pgBin)("TASK-020 F-01..F-10 regression tests on disposable Post
         r2Config,
         actorUserId: "admin-1",
         requestId: "r-clean-fail",
-        now: expiredAt,
+        now: orphanEligibleAt,
       });
       expect(failedCleanup.cleanupFailures.length).toBeGreaterThan(0);
       expect(stub.store.has(expectedOrphanFinalKey)).toBe(true);
@@ -533,7 +547,7 @@ describe.skipIf(!pgBin)("TASK-020 F-01..F-10 regression tests on disposable Post
         r2Config,
         actorUserId: "admin-1",
         requestId: "r-clean-locked",
-        now: expiredAt,
+        now: orphanEligibleAt,
       });
       expect(stub.store.has(expectedOrphanFinalKey)).toBe(true);
       expect(skippedCleanup.cleanupFailures).toEqual([]);
@@ -546,7 +560,7 @@ describe.skipIf(!pgBin)("TASK-020 F-01..F-10 regression tests on disposable Post
           r2Config,
           actorUserId: "admin-1",
           requestId: "r-clean-1",
-          now: expiredAt,
+          now: orphanEligibleAt,
         }),
         reconcileAndCleanupOrphanMedia({
           db: dbB,
@@ -554,7 +568,7 @@ describe.skipIf(!pgBin)("TASK-020 F-01..F-10 regression tests on disposable Post
           r2Config,
           actorUserId: "admin-1",
           requestId: "r-clean-2",
-          now: expiredAt,
+          now: orphanEligibleAt,
         }),
       ]);
       expect(okCleanup1.cleanupFailures).toEqual([]);

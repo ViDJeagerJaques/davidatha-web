@@ -712,6 +712,7 @@ export async function reconcileAndCleanupOrphanMedia(params: {
   cleanupFailures: Array<{ assetId: string; key: string; reason: string }>;
 }> {
   const now = params.now ?? new Date();
+  const orphanCutoff = new Date(now.getTime() - 7 * 86_400_000);
   const safePrefix = validatePrefix(params.prefix);
   const expiredReconciled = await reconcileExpiredMediaReservations(params.db, now);
 
@@ -723,7 +724,11 @@ export async function reconcileAndCleanupOrphanMedia(params: {
     FROM "media_assets" m
     WHERE (
       m."verification_status" IN ('orphan', 'rejected')
+      AND m."updated_at" <= ${orphanCutoff}
       AND NOT EXISTS (SELECT 1 FROM "content_media" cm WHERE cm."media_id" = m."id")
+      AND NOT EXISTS (SELECT 1 FROM "projects" p WHERE p."cover_media_id" = m."id")
+      AND NOT EXISTS (SELECT 1 FROM "profile_certificates" pc WHERE pc."evidence_id" = m."id")
+      AND NOT EXISTS (SELECT 1 FROM "profiles" pr WHERE pr."cv_media_id" = m."id")
     ) OR (
       m."verification_status" = 'verified'
       AND m."object_key" IS NOT NULL
@@ -742,8 +747,9 @@ export async function reconcileAndCleanupOrphanMedia(params: {
         object_key: string | null;
         size_bytes: string;
         verification_status: string;
+        updated_at: Date | string;
       }>(sql`
-        SELECT "id", "staging_key", "object_key", "size_bytes"::text, "verification_status"
+        SELECT "id", "staging_key", "object_key", "size_bytes"::text, "verification_status", "updated_at"
         FROM "media_assets"
         WHERE "id" = ${candidate.id}::uuid
         FOR UPDATE SKIP LOCKED
@@ -817,12 +823,19 @@ export async function reconcileAndCleanupOrphanMedia(params: {
         return { cleaned: 0 };
       }
 
-      const refCheck = await tx
-        .select({ id: contentMedia.id })
-        .from(contentMedia)
-        .where(eq(contentMedia.mediaId, locked.id))
-        .limit(1);
-      if (refCheck.length > 0) {
+      if (new Date(locked.updated_at).getTime() > orphanCutoff.getTime()) {
+        return { cleaned: 0 };
+      }
+
+      const refCheck = await tx.execute<{ found: number }>(sql`
+        SELECT 1 AS found
+        WHERE EXISTS (SELECT 1 FROM "content_media" cm WHERE cm."media_id" = ${locked.id}::uuid)
+           OR EXISTS (SELECT 1 FROM "projects" p WHERE p."cover_media_id" = ${locked.id}::uuid)
+           OR EXISTS (SELECT 1 FROM "profile_certificates" pc WHERE pc."evidence_id" = ${locked.id}::uuid)
+           OR EXISTS (SELECT 1 FROM "profiles" pr WHERE pr."cv_media_id" = ${locked.id}::uuid)
+        LIMIT 1
+      `);
+      if (refCheck.rows.length > 0) {
         return { cleaned: 0 };
       }
 

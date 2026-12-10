@@ -6,19 +6,19 @@ Checkpoint operasional lokal untuk handoff lintas sesi. Ikuti aturan [AGENTS.md]
 
 | Item | Status |
 |---|---|
-| Last updated | 10 Desember 2026 (`TASK-028` implementasi & verifikasi gate P0 selesai; Draft PR dibuka untuk review) |
-| Active phase | Phase 08 — Testing & Release Preparation (`TASK-028` Ready for Review) |
-| Active batch | Phase 08 — **QA & Maintenance Readiness** (`TASK-028` Draft PR dibuka; `TASK-057` belum dimulai). |
-| Last completed task | TASK-027 Completed — Backup dan disaster recovery dasar (PR #23 merged pada `25c1211`; penutupan Batch 09 PR #24 merged pada `b5c3861`) |
-| Next task | Menunggu review pemilik atas Draft PR `TASK-028` sebelum merge, lalu melanjutkan ke `TASK-057` setelah instruksi eksplisit pemilik. |
-| Main SHA | `b5c3861f5160793bbf15ff8c3cfcfda90735e866` |
-| Active branch | `codex-independent/task-028-regression-release-gates` |
-| Active PR | Draft PR `TASK-028` menuju `main` (siap untuk review, belum untuk merge). |
-| Last merged PR | [PR #24](https://github.com/ViDJeagerJaques/davidatha-web/pull/24), squash merge pada `b5c3861f5160793bbf15ff8c3cfcfda90735e866` |
-| CI status | Main pada `b5c3861f5160793bbf15ff8c3cfcfda90735e866` ([Main CI #72 / 48481360534](https://github.com/ViDJeagerJaques/davidatha-web/actions/runs/48481360534), `success`). |
-| Working tree | File terlacak bersih. Laporan historis Batch 05/06 tetap lokal/untracked. |
-| Progress keseluruhan | 30 dari 63 task, **47,6%** |
-| Progress P0 | 30 dari 33 task, **90,9%** |
+| Last updated | 10 Desember 2026 (`TASK-057` checklist `OD-04` & dry-run nonprod selesai; Draft PR dibuka untuk review) |
+| Active phase | Phase 08 — Testing & Release Preparation (`TASK-057` Ready for Review) |
+| Active batch | Phase 08 — **QA & Maintenance Readiness** (`TASK-028` Completed; `TASK-057` Draft PR dibuka; Phase 09 / `TASK-029` belum dimulai). |
+| Last completed task | TASK-028 Completed — Regresi P0 dan release security gates (PR #25 merged pada `724215e`) |
+| Next task | Menunggu review pemilik atas Draft PR `TASK-057` sebelum merge, lalu melanjutkan ke `TASK-029` (Phase 09) setelah instruksi eksplisit pemilik. |
+| Main SHA | `724215eadbecb3538714778aad77d4726d453e61` |
+| Active branch | `codex-independent/task-057-maintenance-manual-retention` |
+| Active PR | Draft PR `TASK-057` menuju `main` (siap untuk review, belum untuk merge). |
+| Last merged PR | [PR #25](https://github.com/ViDJeagerJaques/davidatha-web/pull/25), squash merge pada `724215eadbecb3538714778aad77d4726d453e61` |
+| CI status | Main pada `724215eadbecb3538714778aad77d4726d453e61` ([Main CI #74 / 48535014407](https://github.com/ViDJeagerJaques/davidatha-web/actions/runs/48535014407), `success`). |
+| Working tree | File terlacak bersih. Laporan historis Batch 05 tetap lokal/untracked. |
+| Progress keseluruhan | 31 dari 63 task, **49,2%** |
+| Progress P0 | 31 dari 33 task, **93,9%** |
 
 Jumlah task dan status batch mengikuti [MASTER_ROADMAP.md lokal](docs/development/MASTER_ROADMAP.md#3-checkpoint-eksekusi). Snapshot task di TASKS.md dan status eksekusi pascamerge dilacak melalui roadmap serta bukti PR.
 
@@ -84,9 +84,9 @@ Jumlah task dan status batch mengikuti [MASTER_ROADMAP.md lokal](docs/developmen
 
 ## Next action
 
-1. Menunggu review pemilik atas Draft PR `TASK-028` beserta hasil Foundation CI pada HEAD terbaru.
-2. Setelah merge disetujui dan CI `main` lulus, lanjutkan ke `TASK-057` (Maintenance dan retensi manual) setelah instruksi eksplisit pemilik.
-3. Stop condition saat ini adalah **Ready for Review** untuk `TASK-028`. Jangan merge, jangan memulai `TASK-057`, jangan menyentuh produksi.
+1. Menunggu review pemilik atas Draft PR `TASK-057` beserta hasil Foundation CI pada HEAD terbaru.
+2. Setelah merge disetujui dan CI `main` lulus, Phase 08 selesai dan langkah berikutnya adalah `TASK-029` (Phase 09) setelah instruksi eksplisit pemilik.
+3. Stop condition saat ini adalah **Ready for Review** untuk `TASK-057`. Jangan merge, jangan memulai `TASK-029`, jangan menyentuh produksi.
 
 Pada handoff dengan working tree berbeda, periksa perubahan yang belum dikomit dan status PR/CI sebelum menentukan task aktif. Gunakan branch serta SHA aktual sebagai dasar pembaruan snapshot.
 
