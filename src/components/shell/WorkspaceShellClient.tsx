@@ -2,10 +2,17 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  currentLogoMotion,
+  serverLogoMotion,
+  subscribeLogoMotion,
+} from "@/app/logo-motion-preference";
 import { ThemeSwitcher } from "@/app/theme-switcher";
 import { getActiveNavGroupId, isNavItemActive, PUBLIC_NAV_GROUPS } from "@/lib/navigation";
 import type { PublicSocialLinkDto } from "@/lib/server/profile-service";
+import { LogoMotionControl } from "./LogoMotionControl";
+import logoStyles from "./logo-motion.module.css";
 import { MonogramMark } from "./MonogramMark";
 
 function NavigationGroups({
@@ -92,6 +99,31 @@ function NavigationGroups({
   );
 }
 
+const subscribeReady = () => () => {};
+const clientReady = () => true;
+const serverReady = () => false;
+
+function subscribeVisibility(onChange: () => void) {
+  document.addEventListener("visibilitychange", onChange);
+  return () => document.removeEventListener("visibilitychange", onChange);
+}
+const clientHidden = () => document.hidden;
+const serverHidden = () => false;
+
+function subscribeReducedMotion(onChange: () => void) {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return () => {};
+  }
+  const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+  mq.addEventListener("change", onChange);
+  return () => mq.removeEventListener("change", onChange);
+}
+const clientReducedMotion = () =>
+  typeof window !== "undefined" &&
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const serverReducedMotion = () => false;
+
 export function WorkspaceShellClient({
   socialLinks,
   children,
@@ -107,7 +139,40 @@ export function WorkspaceShellClient({
     profile: true,
     portfolio: true,
   }));
+  const [logoFocused, setLogoFocused] = useState(false);
+  const [logoInViewport, setLogoInViewport] = useState(true);
   const mobileToggleRef = useRef<HTMLButtonElement | null>(null);
+  const logoLinkRef = useRef<HTMLAnchorElement | null>(null);
+
+  const ready = useSyncExternalStore(subscribeReady, clientReady, serverReady);
+  const logoMotionPref = useSyncExternalStore(subscribeLogoMotion, currentLogoMotion, serverLogoMotion);
+  const tabHidden = useSyncExternalStore(subscribeVisibility, clientHidden, serverHidden);
+  const reducedMotion = useSyncExternalStore(subscribeReducedMotion, clientReducedMotion, serverReducedMotion);
+
+  const isStaticContext = pathname.startsWith("/admin");
+  const motionActive =
+    ready &&
+    !isStaticContext &&
+    !reducedMotion &&
+    logoMotionPref === "active" &&
+    !logoFocused &&
+    !tabHidden &&
+    logoInViewport;
+  const motionState = isStaticContext || reducedMotion ? "static" : motionActive ? "active" : "paused";
+
+  useEffect(() => {
+    const el = logoLinkRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry) setLogoInViewport(entry.isIntersecting);
+      },
+      { threshold: 0.1 },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -151,12 +216,20 @@ export function WorkspaceShellClient({
               Menu
             </button>
             <Link
+              ref={logoLinkRef}
               href="/"
               aria-label="Beranda davidatha.my.id"
-              className="inline-flex items-center gap-2.5 rounded px-1.5 py-1 text-link hover:bg-hover-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+              onFocus={() => setLogoFocused(true)}
+              onBlur={() => setLogoFocused(false)}
+              className="inline-flex min-h-11 min-w-11 items-center gap-2 rounded px-2 py-1 text-link hover:bg-hover-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
             >
-              <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center">
-                <MonogramMark className="h-6 w-6 sm:h-7 sm:w-7" />
+              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center">
+                <span
+                  data-logo-motion={motionState}
+                  className={`${logoStyles.visualLayer} ${motionActive ? logoStyles.rotating : ""}`}
+                >
+                  <MonogramMark className="h-6 w-6 lg:h-7 lg:w-7" />
+                </span>
               </span>
               <span className="type-functional text-sm font-semibold text-text">
                 davidatha.my.id
@@ -164,8 +237,9 @@ export function WorkspaceShellClient({
             </Link>
           </div>
 
-          <div className="min-w-0">
+          <div className="flex min-w-0 flex-wrap items-center gap-3">
             <ThemeSwitcher />
+            <LogoMotionControl />
           </div>
         </div>
 

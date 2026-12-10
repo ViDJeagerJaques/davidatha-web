@@ -1,0 +1,66 @@
+@keyframes pde-logo-spin {
+  0% {
+    transform: rotate(0deg);
+    animation-timing-function: ease-in-out;
+  }
+  15% {
+    transform: rotate(360deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+.visualLayer {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  transform-origin: center;
+  transform: rotate(0deg);
+}
+
+@media (min-width: 64rem) {
+  .visualLayer {
+    width: 28px;
+    height: 28px;
+  }
+}
+
+.rotating {
+  animation-name: pde-logo-spin;
+  animation-duration: 10s;
+  animation-timing-function: linear;
+  animation-delay: 10s;
+  animation-iteration-count: infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rotating {
+    animation: none;
+    transform: rotate(0deg);
+  }
+}
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pde-space-1);
+}
+
+.choices {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  gap: var(--pde-space-1);
+}
+
+.choice {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.25rem;
+  padding: 0 var(--pde-space-3);
+  border-radius: var(--pde-control-radius);
+  white-space: nowrap;
+}
