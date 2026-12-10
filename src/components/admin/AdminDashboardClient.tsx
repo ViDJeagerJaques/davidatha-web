@@ -9,6 +9,7 @@ const P0_ADMIN_LINKS = [
   { label: "Konten CMS", href: "/admin/content" },
   { label: "Profil & Now", href: "/admin/profile" },
   { label: "Proyek & Portfolio", href: "/admin/projects" },
+  { label: "Backup & Pemulihan", href: "/admin/backup" },
   { label: "Pengaturan & Keamanan", href: "/admin/settings" },
 ] as const;
 

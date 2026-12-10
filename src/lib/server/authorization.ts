@@ -32,6 +32,15 @@ export function stripTrustedDeviceCookie(cookieHeader: string): string {
     .join("; ");
 }
 
+/** Check whether the request carries any Better Auth session cookie before env/DB lookup. */
+export function hasSessionCookie(headers: Headers): boolean {
+  const raw = headers.get("cookie") ?? "";
+  return raw
+    .split(";")
+    .map((entry) => entry.trim().split("=", 1)[0])
+    .some((name) => name.endsWith(".session_token"));
+}
+
 /** Reject cross-origin or non-POST mutations before processing sensitive actions. */
 export function verifySameOriginMutation(request: Request, expectedOrigin: string): AuthorizationResult | null {
   let url: URL;

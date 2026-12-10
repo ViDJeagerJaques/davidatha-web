@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { bigint, boolean, check, date, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
-import { PUBLICATION_STATUSES, VISIBILITIES } from "../lib/server/content-policy";
+import { PUBLICATION_STATUSES, VISIBILITIES } from "../lib/server/content-policy.ts";
 
 export const categories = pgTable("categories", {
   id: uuid("id").defaultRandom().primaryKey(),
