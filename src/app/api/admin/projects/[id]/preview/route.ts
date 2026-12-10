@@ -2,6 +2,7 @@ import { connectDatabase } from "@/db/connection";
 import { handleAdminProjectPreviewGet } from "@/lib/server/admin-project-http";
 import { canonicalAuthRequest } from "@/lib/server/auth-http";
 import { authEnvironment } from "@/lib/server/auth-policy";
+import { enforceAdminRoutePrecheck } from "@/lib/server/authorization";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,6 +13,9 @@ export async function GET(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
+  const precheck = enforceAdminRoutePrecheck(request);
+  if (precheck) return precheck;
+
   const { id } = await context.params;
   try {
     const config = authEnvironment(process.env);

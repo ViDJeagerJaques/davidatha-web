@@ -2,33 +2,14 @@ import { connectDatabase } from "@/db/connection";
 import { adminBackupRequest } from "@/lib/server/admin-backup-http";
 import { canonicalAuthRequest } from "@/lib/server/auth-http";
 import { authEnvironment } from "@/lib/server/auth-policy";
-import { hasSessionCookie } from "@/lib/server/authorization";
+import { enforceAdminRoutePrecheck } from "@/lib/server/authorization";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 async function handle(request: Request) {
-  if (request.method === "POST") {
-    let reqOrigin: string | null = null;
-    try {
-      reqOrigin = new URL(request.url).origin;
-    } catch {
-      reqOrigin = null;
-    }
-    if (!reqOrigin || request.headers.get("origin") !== reqOrigin) {
-      return Response.json(
-        { ok: false, error: { code: "INVALID_ORIGIN" } },
-        { status: 403, headers: { "Cache-Control": "no-store" } },
-      );
-    }
-  }
-
-  if (!hasSessionCookie(request.headers)) {
-    return Response.json(
-      { ok: false, error: { code: "UNAUTHENTICATED" } },
-      { status: 401, headers: { "Cache-Control": "no-store" } },
-    );
-  }
+  const precheck = enforceAdminRoutePrecheck(request);
+  if (precheck) return precheck;
 
   try {
     const config = authEnvironment(process.env);

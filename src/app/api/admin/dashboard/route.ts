@@ -2,7 +2,7 @@ import { connectDatabase } from "@/db/connection";
 import { getAdminDashboardSummary } from "@/lib/server/admin-dashboard-service";
 import { canonicalAuthRequest } from "@/lib/server/auth-http";
 import { authEnvironment } from "@/lib/server/auth-policy";
-import { requireFullAdmin } from "@/lib/server/authorization";
+import { enforceAdminRoutePrecheck, requireFullAdmin } from "@/lib/server/authorization";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,6 +10,9 @@ export const dynamic = "force-dynamic";
 const NO_STORE = { "Cache-Control": "private, no-store" };
 
 export async function GET(request: Request) {
+  const precheck = enforceAdminRoutePrecheck(request);
+  if (precheck) return precheck;
+
   try {
     const config = authEnvironment(process.env);
     const canonical = canonicalAuthRequest(request, config.origin);
