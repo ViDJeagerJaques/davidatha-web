@@ -10,7 +10,7 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { createHash, randomBytes } from "node:crypto";
-import { validateEnvironment, type LocalEnvironment } from "./environment.ts";
+import { validateEnvironment, type AppEnvironment } from "./environment.ts";
 
 export const POC_MAX_CAPACITY_BYTES = 100 * 1024 * 1024; // 100 MB (PoC ceiling)
 export const POC_MAX_CLASS_A_PER_DAY = 100;
@@ -28,7 +28,7 @@ const PREFIX_PATTERN = /^[a-z0-9-]+$/i;
 const STAGING_NONCE_PATTERN = /^[0-9a-f]{32}$/;
 
 export type R2Config = {
-  environment: LocalEnvironment;
+  environment: AppEnvironment;
   accountId: string;
   accessKeyId: string;
   secretAccessKey: string;
@@ -37,11 +37,13 @@ export type R2Config = {
 };
 
 /**
- * Validate non-production R2 configuration from environment variables.
- * Rejects preview/production targets and requires an explicit non-production bucket name.
+ * Validate isolated R2 configuration from environment variables.
+ * Enforces environment-specific bucket separation (dev/test vs verified production).
  */
 export function r2Environment(values: Readonly<Record<string, string | undefined>>): R2Config {
-  const environment = validateEnvironment(values.APP_ENV, values.VERCEL_ENV);
+  const environment = validateEnvironment(values.APP_ENV, values.VERCEL_ENV, {
+    productionResourcesVerified: values.PRODUCTION_ISOLATION_VERIFIED === "true",
+  });
   const accountId = values.R2_ACCOUNT_ID?.trim() ?? "";
   const accessKeyId = values.R2_ACCESS_KEY_ID?.trim() ?? "";
   const secretAccessKey = values.R2_SECRET_ACCESS_KEY?.trim() ?? "";
@@ -50,7 +52,11 @@ export function r2Environment(values: Readonly<Record<string, string | undefined
   if (!/^[a-f0-9]{32}$/i.test(accountId) || !accessKeyId || !secretAccessKey) {
     throw new Error("Invalid R2 credential configuration");
   }
-  if (!/^davidatha-(dev|test)$/.test(bucket)) {
+  if (environment === "production") {
+    if (bucket !== "davidatha-prod") {
+      throw new Error("R2_BUCKET must be the approved isolated production bucket");
+    }
+  } else if (!/^davidatha-(dev|test)$/.test(bucket)) {
     throw new Error("R2_BUCKET must be an approved isolated non-production bucket");
   }
 
