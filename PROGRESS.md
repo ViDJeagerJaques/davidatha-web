@@ -6,16 +6,16 @@ Checkpoint operasional lokal untuk handoff lintas sesi. Ikuti aturan [AGENTS.md]
 
 | Item | Status |
 |---|---|
-| Last updated | 10 Desember 2026 (PR pra-rilis kode Phase 09 disiapkan pascamerge PR #28 `TASK-029`) |
-| Active phase | Phase 09 — Deployment & Release Readiness (PR pra-rilis kode **Ready for Review**) |
-| Active batch | Phase 09 — **Release Readiness P0** (`TASK-029` Completed pada `63f7411`; PR pra-rilis kode dibuka; belum Ready for Release; belum Released). |
-| Last completed task | TASK-029 Completed — Persiapan domain, HTTPS dan release P0 (PR #28 merged pada `63f7411`) |
-| Next task | Menunggu review pemilik atas Draft PR pra-rilis kode (`environment.ts`, security headers `next.config.ts`, `sitemap.ts`, `robots.ts`), kemudian persetujuan terpisah untuk resource & deployment produksi. |
-| Main SHA | `63f7411` |
-| Active branch | `codex-independent/pre-release-code-gates` |
-| Active PR | Draft PR pra-rilis kode Phase 09 menuju `main` (siap untuk review, belum untuk merge). |
-| Last merged PR | [PR #28](https://github.com/ViDJeagerJaques/davidatha-web/pull/28), squash merge pada `63f7411` (`TASK-029`) |
-| CI status | Main CI #82 pada `63f7411`, `success`. |
+| Last updated | 10 Desember 2026 (Verifier IAM lintas bucket R2 & panduan isolasi resource produksi disiapkan; pembuatan resource cloud **menunggu David**) |
+| Active phase | Phase 09 — Deployment & Release Readiness (Isolasi resource produksi **Ready for Review / Menunggu David**) |
+| Active batch | Phase 09 — **Release Readiness P0** (`TASK-029` & PR pra-rilis kode `ad7dd5b` merged; Draft PR isolasi resource produksi dibuka; belum Ready for Release; belum Released). |
+| Last completed task | TASK-029 Completed (`PR #28` `63f7411`) & PR Pra-Rilis Kode (`PR #29` merged pada `ad7dd5b`) |
+| Next task | Pemilik membuat resource produksi terisolasi (`Neon prod`, `davidatha-prod` R2 + token scoped, Vercel Production env tanpa `PRODUCTION_ISOLATION_VERIFIED=true`) lalu menjalankan `tests/poc/r2-cross-bucket-isolation.test.ts` sebelum migration & deployment. |
+| Main SHA | `ad7dd5b` |
+| Active branch | `codex-independent/prod-resources-isolation` |
+| Active PR | Draft PR isolasi resource produksi menuju `main` (siap untuk review, belum untuk merge). |
+| Last merged PR | [PR #29](https://github.com/ViDJeagerJaques/davidatha-web/pull/29), squash merge pada `ad7dd5b` (PR kode pra-rilis Phase 09) |
+| CI status | Main CI #84 pada `ad7dd5b`, `success`. |
 | Working tree | Branch `codex-independent/pre-release-code-gates` bersih dari perubahan tak terkait. |
 | Progress keseluruhan | 33 dari 63 task, **52,4%** |
 | Progress P0 | 33 dari 33 task, **100,0%** |
@@ -84,9 +84,9 @@ Jumlah task dan status batch mengikuti [MASTER_ROADMAP.md lokal](docs/developmen
 
 ## Next action
 
-1. Menunggu review pemilik atas Draft PR pra-rilis kode Phase 09 ([laporan pra-rilis](docs/development/reports/BATCH-09_pre_release_code_gates.md)) beserta hasil Foundation CI.
-2. Setelah PR pra-rilis kode di-merge, persetujuan terpisah pemilik tetap diperlukan untuk pembuatan resource produksi (`Neon prod`, `davidatha-prod` R2, uji IAM lintas bucket), migration produksi, DNS `www`, dan deployment ke `davidatha.my.id`.
-3. Jangan memulai Phase 10 / P1, jangan deploy ke produksi, jangan ubah DNS, dan jangan aktifkan distribution sebelum persetujuan eksplisit pemilik.
+1. Menunggu review pemilik atas Draft PR isolasi resource produksi ([laporan isolasi produksi](docs/development/reports/BATCH-09_prod_resources_isolation.md)) beserta hasil Foundation CI.
+2. Pemilik menjalankan langkah dashboard pada laporan tersebut untuk membuat Neon prod (`davidatha_prod`), R2 `davidatha-prod` (private, tanpa `r2.dev`/custom domain, token scoped), dan Vercel Production (`ViDJeagerJaques/davidatha-web`), lalu menjalankan `pnpm exec vitest run tests/poc/r2-cross-bucket-isolation.test.ts` — tanpa mengisi `PRODUCTION_ISOLATION_VERIFIED=true` sebelum uji IAM lulus.
+3. Jangan menjalankan migration produksi, jangan ubah DNS, jangan deploy, dan jangan memulai Phase 10 / P1 sebelum persetujuan eksplisit pemilik.
 
 Pada handoff dengan working tree berbeda, periksa perubahan yang belum dikomit dan status PR/CI sebelum menentukan task aktif. Gunakan branch serta SHA aktual sebagai dasar pembaruan snapshot.
 
