@@ -86,6 +86,7 @@ test("System tracks the OS, keyboard selects a theme and reset only removes the 
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(root).toHaveCSS("background-color", dark);
   await expect(root).toHaveCSS("color-scheme", "dark");
+  await page.getByRole("link", { name: "Beranda davidatha.my.id" }).focus();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: "Reset tema" })).toBeFocused();
   await page.keyboard.press("Tab");
