@@ -15,6 +15,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node scripts/migrate.mjs",
     "backup:op": "node --conditions=react-server scripts/backup-operator.mjs",
+    "maintenance:dry-run": "node --conditions=react-server scripts/maintenance-dry-run.mjs",
     "test": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration --no-file-parallelism",
     "test:e2e": "playwright test"

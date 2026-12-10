@@ -1,0 +1,68 @@
+# Laporan checkpoint Phase 08 — TASK-057 Maintenance dan Retensi Manual
+
+## Identitas
+
+| Identitas | Nilai |
+|---|---|
+| Proyek | Personal Digital Ecosystem — davidatha.my.id |
+| Task ID | `TASK-057` (Phase 08 — QA & Maintenance Readiness) |
+| Fase dan tanggal | Phase 08 — Operations · 10 Desember 2026 |
+| Status | **Ready for Review** (Menunggu review & persetujuan squash merge pemilik; belum untuk merge, belum memulai `TASK-029` / Phase 09) |
+| Branch | `codex-independent/task-057-maintenance-manual-retention` → `main` |
+| Base (`main`) | `724215eadbecb3538714778aad77d4726d453e61` (`724215e`, Main CI #74 `48535014407` `success`) |
+| Referensi utama | `OD-04`, `OD-05`, `NFR-013`, `NFR-014`, `NFR-016`, [PRIVACY.md](../../security/PRIVACY.md), [INFRASTRUCTURE.md](../../architecture/INFRASTRUCTURE.md), [BACKUP_RESTORE.md](../BACKUP_RESTORE.md) |
+
+## 1. Ringkasan Implementasi (Read-Only Dry-Run `OD-04`)
+
+1. **Planner Dry-Run Read-Only ([maintenance-retention.ts](../../../src/lib/server/maintenance-retention.ts)):**
+   - Mengimplementasikan `runMaintenanceDryRun`, `evaluateTrashRetentionDryRun`, `evaluateMediaRetentionDryRun`, dan `assertLogsRedacted` tanpa `DELETE`/`UPDATE` dan tanpa cron otomatis.
+   - Memvalidasi lingkungan nonproduksi (`validateEnvironment` menolak `VERCEL_ENV` & `production`), memeriksa referensi lintas tabel (`content_media`, `projects.cover_media_id`, `profile_certificates.evidence_id`, `profiles.cv_media_id`), dan bersikap **fail-closed** bila state ambigu (mis. `trashed_at` null, `pending` sudah punya `object_key`, atau `orphan` masih direferensikan).
+2. **Operator CLI Dry-Run ([maintenance-dry-run.mjs](../../../scripts/maintenance-dry-run.mjs), `pnpm maintenance:dry-run`):**
+   - Menjalankan `runMaintenanceDryRun` terhadap target nonproduksi lokal/disposable (`destructiveActionsExecuted: 0`), membaca `manifest.json`, `backup-ledger.jsonl`, dan `backup-operations.log.jsonl`, serta memverifikasi tidak ada pola secret/DSN di log.
+
+## 2. Checklist Operasional Resmi `OD-04` (9 Area)
+
+| # | Area | Kebijakan Resmi (`OD-04` / `OD-05` / `PRIVACY.md`) | Aturan Eksekusi Manual & Fail-Closed |
+|---|---|---|---|
+| 1 | **Trash** | Retensi `30 hari` sebelum eligible dihapus permanen; restore (`OD-05`) kembali ke `draft` dengan mempertahankan `visibility` lama. | Cek `trashed_at >= 30 hari` & referensi relasi; bila `trashed_at` null -> tolak fail-closed. Penghapusan permanen wajib persetujuan pemilik. |
+| 2 | **Orphan media** | Retensi `7 hari` setelah dependency check. | Cek `referenceCount === 0` di `content_media`, `projects.cover_media_id`, `profile_certificates.evidence_id`, `profiles.cv_media_id` + kunci baris (`FOR UPDATE SKIP LOCKED` saat cleanup). Bila masih direferensikan -> **ditolak**. |
+| 3 | **Failed staging** | Retensi `24 jam` atau setelah `grant_expires_at` berakhir, mana yang lebih lama. | Hanya eligible bila `referenceCount === 0`, `object_key IS NULL`, dan `now > max(created_at + 24h, grant_expires_at)`. Partial failure (`object_key` sudah terisi) -> fail-closed & dilaporkan. |
+| 4 | **Log & Ledger** | Log operasional (`backup-ledger.jsonl`, `backup-operations.log.jsonl`) `30 hari`; `audit_logs` `90 hari`; ledger `cms_mutation_results` `30 hari`. | Log wajib ter-redaksi (`assertLogsRedacted` menolak pola `postgresql://`, `BACKUP_ENCRYPTION_KEY`, `R2_SECRET_ACCESS_KEY`, dll.). |
+| 5 | **Feedback** | Review penghapusan setelah `90 hari` setelah selesai ditangani ([PRIVACY.md](../../security/PRIVACY.md)). | Fitur feedback/guestbook merupakan P1 (`activeInP0: false`); belum ada tabel feedback di skema P0. |
+| 6 | **Backup** | Pertahankan `3` snapshot `verified` terakhir (`n`, `n-1`, `n-2`). | `planManualRetentionCleanup` mengabaikan snapshot gagal/parsial dan **tidak pernah** menandai snapshot valid eligible sebelum `3` pengganti `verified` tersedia. |
+| 7 | **Dependency check** | Evaluasi tanpa perubahan dependency tanpa approval (`DEV-07`). | `pnpm peers check` bersih; `pnpm audit` bersih di CI; `eslint@9.39.5` (EOL Okt 2026) dipertahankan sampai `eslint-config-next` mendukung ESLint 10. |
+| 8 | **Restore cadence** | Verifikasi ulang `3` snapshot aktif `1×/bulan`, uji pemulihan kunci per triwulan, dan drill restore R2 nonprod berkala. | Drill berikutnya memakai `scripts/backup-operator.mjs restore-drill --restore-prefix=restore-drill/... --cleanup-restore-prefix=true` pada `davidatha-dev`. |
+| 9 | **Monitoring budget** | Target `Rp0` di luar domain: Vercel Hobby (`100 GB` bandwidth), Neon Free (`0,5 GB` storage / `191,9` compute hours), Cloudflare R2 (`10 GB` storage, `1 jt` Class A, `10 jt` Class B; batas aplikasi P0 `2 GB`). | Cek dashboard manual mingguan/bulanan; **escalation trigger pada `80%` kuota** (bekukan upload/rilis sementara & audit trafik). |
+
+### Batas Observability Provider & Residual Cost Risk
+
+- Tier gratis provider (**Vercel Hobby**, **Neon Free**, **Cloudflare R2 Standard**) **tidak menyediakan hard spending cap otomatis dari sisi aplikasi** untuk request publik masuk atau retry klien eksternal terhadap presigned URL.
+- **Target `Rp0` adalah target operasional, bukan jaminan bebas tagihan.** Apabila batas kuota `80%` terlampaui, pemilik wajib melakukan intervensi manual di dashboard provider atau mengaktifkan `distribution_hold = true`.
+
+## 3. Bukti Dry-Run Terisolasi ([maintenance-dry-run.test.ts](../../../tests/integration/maintenance-dry-run.test.ts))
+
+Pengujian pada PostgreSQL 19 disposable dengan role `runtime` membuktikan:
+- `destructiveActionsExecuted === 0` dan jumlah baris `media_assets` (`7`) serta `content_items` (`3`) tetap identik sebelum & sesudah dry-run.
+- Media `verified` yang direferensikan (`IN_USE_REFERENCED`) dan media `orphan` yang masih direferensikan (`ORPHAN_STILL_REFERENCED_FAIL_CLOSED`) **tidak terpilih** sebagai kandidat hapus.
+- Staging `pending` dengan `object_key` terisi ditolak fail-closed (`STAGING_AMBIGUOUS_FINAL_KEY_FAIL_CLOSED`); hanya staging kedaluwarsa (`>= 24 jam` & grant berakhir) dan orphan tak-direferensikan `>= 7 hari` yang ditandai eligible.
+- `planManualRetentionCleanup` mempertahankan `3` snapshot `verified` terbaru (`b4`, `b3`, `b2`), mengabaikan snapshot parsial (`b5-partial`), dan hanya menandai `b1` eligible.
+- `quotaReconciliation.consistent === true` (`usedBytes: 2200`, `reservedBytes: 1050`) dan `operationalLogsRedacted === true`.
+- CLI `scripts/maintenance-dry-run.mjs` berjalan bersih dengan role `runtime` dan `--allow-disposable=true`.
+
+## 4. Quality Gates Lokal
+
+| Gate | Perintah | Hasil |
+|---|---|---|
+| Lint | `pnpm lint` | **PASS** (`0 errors, 0 warnings`) |
+| Typecheck | `pnpm typecheck` | **PASS** (exit 0) |
+| Unit Tests | `pnpm test` | **PASS** — `16 passed (16)` files, `54 passed (54)` tests (termasuk `tests/unit/maintenance-retention.test.ts`) |
+| Integration Tests | `pnpm test:integration` (`TASK010_PG_BIN=C:\Program Files\PostgreSQL\19\bin`) | **PASS** (aktif) — `10 passed \| 1 skipped (11)` files, `19 passed \| 2 skipped (21)` tests (`runtime-disposable.test.ts` skipped: 2) |
+| E2E Tests | `pnpm exec playwright test --workers=1` | **PASS** — `22 passed, 0 failed, 0 skipped` |
+| Build | `pnpm build` | **PASS** (exit 0) |
+| Peer Dependencies | `pnpm peers check` | **PASS** (`No peer dependency issues found`) |
+| Diff & Link Check | `git diff --check` & link/anchor check | **PASS** (`LINK_CHECK_OK`) |
+
+## 5. Residual & Batas Operasi
+
+1. Seluruh tindakan destruktif (penghapusan permanen Trash, penghapusan objek orphan R2, penghapusan snapshot lama, atau cleanup di produksi) **membutuhkan persetujuan eksplisit pemilik** dan **tidak dieksekusi** dalam `TASK-057`.
+2. Evaluasi dashboard provider produksi aktual (Vercel Hobby, Neon Free, Cloudflare R2) tetap menjadi gate `TASK-029` (Phase 09).
