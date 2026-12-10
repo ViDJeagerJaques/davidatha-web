@@ -31,7 +31,7 @@
 | Komponen Paket | Usulan / Nilai yang Diajukan untuk Persetujuan Owner |
 |---|---|
 | **Target SHA & Release Version** | Baseline `main` pascamerge PR pra-rilis (`environment.ts` prod support + security headers `next.config.ts`), ditandai tag SemVer `v0.1.0` (`DEV-10`) setelah seluruh gate lulus. |
-| **Resource & Biaya** | Vercel Hobby (`$0`, personal non-komersial), Neon Free (`$0`, 1 project prod terpisah), Cloudflare R2 Standard bucket produksi baru (`davidatha-prod`, `$0` dalam allowance `10 GB` / `1M` Class A / `10M` Class B; pay-as-you-go di atas kuota). Domain `davidatha.my.id` existing (`Rp3.000` tahun ke-1, estimasi renewal `Rp54.000/thn` jatuh tempo 4 Des 2027). |
+| **Resource & Biaya** | Vercel Hobby (`$0`, personal non-komersial), Neon Free (`$0`, 1 project prod terpisah), Cloudflare R2 Standard bucket produksi baru (`davidatha-prod`, `$0` dalam allowance `10 GB` / `1M` Class A / `10M` Class B; pay-as-you-go di atas kuota). Domain `davidatha.my.id` existing (`Rp3.000` promo daftar baru tahun ke-1, harga normal renewal `Rp29.900/thn` di Exabytes jatuh tempo 4 Des 2027). |
 | **Perubahan DNS** | Menghubungkan `davidatha.my.id` (apex) dan menambahkan `CNAME www.davidatha.my.id` → `cname.vercel-dns.com` (redirect canonical `www` → `https://davidatha.my.id`) pada Vercel project produksi agar sertifikat TLS Let's Encrypt terbit otomatis. |
 | **Migration & Grants** | Menjalankan `drizzle` `0000`–`0009` pada Neon produksi **hanya setelah** preflight target + backup awal terverifikasi, memakai role `owner`, diikuti penerapan `scripts/cms-runtime-grants.sql`, `scripts/media-runtime-grants.sql`, `scripts/profile-runtime-grants.sql`, `scripts/project-runtime-grants.sql`, serta auth runtime/operator grants. |
 | **Urutan Deployment** | (1) Selesaikan PR pra-rilis (`environment.ts` + security headers + `robots.ts`/`sitemap.ts`), (2) Buat resource terisolasi (Neon prod, `davidatha-prod` R2 + API token bucket-scoped + uji IAM lintas bucket), (3) Isi env var di Vercel Production, (4) Jalankan migration & grants + bootstrap admin + `distribution_hold = true`, (5) Deploy Vercel Production & hubungkan domain `davidatha.my.id`, (6) Jalankan smoke checks & Lighthouse produksi, (7) Owner menandatangani aktivasi (`distribution_hold = false` bila siap). |
@@ -96,7 +96,7 @@
 
 ### 5.5 Estimasi Biaya & Monitoring
 
-- **Target operasional:** `Rp0/bulan` untuk infrastruktur (Vercel Hobby + Neon Free + R2 Free Tier), dengan biaya domain terpisah (`Rp3.000` tahun ke-1, estimasi renewal `Rp54.000/tahun` jatuh tempo 4 Des 2027).
+- **Target operasional:** `Rp0/bulan` untuk infrastruktur (Vercel Hobby + Neon Free + R2 Free Tier), dengan biaya domain terpisah (`Rp3.000` promo daftar baru tahun ke-1, harga normal renewal `Rp29.900/tahun` di Exabytes jatuh tempo 4 Des 2027).
 - **Monitoring & Trigger:** Pemeriksaan dashboard mingguan/bulanan; **trigger eskalasi pada `80%` kuota** (aktifkan `distribution_hold = true`, bekukan upload/grant baru, dan audit trafik/log). Tidak ada klaim hard spending cap atau jaminan `Rp0` pasti.
 
 ## 6. Pengujian

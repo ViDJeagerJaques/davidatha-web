@@ -150,4 +150,30 @@ test.describe("TASK-028 P0 Release Gates (Admin 401 precheck, 390px project deta
       await client.end().catch(() => undefined);
     }
   });
+
+  test("serves production security headers on public and admin pages and exposes public-only robots.txt and sitemap.xml", async ({ request }) => {
+    for (const pathname of ["/", "/admin/login"]) {
+      const response = await request.get(pathname);
+      expect(response.status()).toBe(200);
+      const headers = response.headers();
+      expect(headers["content-security-policy"]).toContain("default-src 'self'");
+      expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
+      expect(headers["strict-transport-security"]).toContain("max-age=31536000");
+      expect(headers["x-frame-options"]).toBe("DENY");
+      expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+    }
+
+    const robotsResponse = await request.get("/robots.txt");
+    expect(robotsResponse.status()).toBe(200);
+    const robotsText = await robotsResponse.text();
+    expect(robotsText).toContain("Disallow: /admin");
+    expect(robotsText).toContain("Disallow: /api");
+
+    const sitemapResponse = await request.get("/sitemap.xml");
+    expect(sitemapResponse.status()).toBe(200);
+    const sitemapXml = await sitemapResponse.text();
+    expect(sitemapXml).toContain("/profile");
+    expect(sitemapXml).toContain("/portfolio/projects");
+    expect(sitemapXml).not.toContain("/admin");
+  });
 });
