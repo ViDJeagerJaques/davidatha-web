@@ -6,19 +6,19 @@ Checkpoint operasional lokal untuk handoff lintas sesi. Ikuti aturan [AGENTS.md]
 
 | Item | Status |
 |---|---|
-| Last updated | 10 Desember 2026 (Phase 08 selesai; PR penutup Phase 08 & perbaikan link `BATCH-05` disiapkan) |
-| Active phase | Phase 08 — QA & Maintenance Readiness (**Completed**; menunggu review PR penutup sebelum `TASK-029`) |
-| Active batch | Phase 08 — **QA & Maintenance Readiness** (`TASK-028` & `TASK-057` Completed; Phase 09 / `TASK-029` belum dimulai). |
+| Last updated | 10 Desember 2026 (`TASK-029` verifikasi kesiapan rilis P0 & Paket Persetujuan Owner selesai; Draft PR dibuka untuk review) |
+| Active phase | Phase 09 — Deployment & Release Readiness (`TASK-029` **Ready for Review**) |
+| Active batch | Phase 09 — **Release Readiness P0** (`TASK-029` Draft PR dibuka; belum Ready for Release; belum Released). |
 | Last completed task | TASK-057 Completed — Maintenance dan retensi manual `OD-04` (PR #26 merged pada `9659a35`) |
-| Next task | Phase 08 selesai; langkah berikut adalah `TASK-029` (Phase 09) hanya setelah instruksi eksplisit pemilik. |
-| Main SHA | `9659a35` |
-| Active branch | `codex-independent/phase-08-closure-batch-05-fix` |
-| Active PR | Draft PR penutup Phase 08 & perbaikan `BATCH-05_design_foundation.md` menuju `main` (siap untuk review, belum untuk merge). |
-| Last merged PR | [PR #26](https://github.com/ViDJeagerJaques/davidatha-web/pull/26), squash merge pada `9659a35` |
-| CI status | Main CI #78 pada `9659a35`, `success`. |
-| Working tree | Branch penutup Phase 08 bersih dari perubahan tak terkait. |
-| Progress keseluruhan | 32 dari 63 task, **50,8%** |
-| Progress P0 | 32 dari 33 task, **97,0%** |
+| Next task | Menunggu review pemilik atas Draft PR `TASK-029` serta persetujuan terpisah untuk blocker pra-rilis (`environment.ts`, header CSP/HSTS) sebelum eksekusi deployment produksi. |
+| Main SHA | `4edf2cd` |
+| Active branch | `codex-independent/task-029-domain-https-release-p0` |
+| Active PR | Draft PR `TASK-029` menuju `main` (siap untuk review, belum untuk merge). |
+| Last merged PR | [PR #27](https://github.com/ViDJeagerJaques/davidatha-web/pull/27), squash merge pada `4edf2cd` (penutup Phase 08 & perbaikan link `BATCH-05`) |
+| CI status | Main pada `4edf2cd` (pascamerge PR #27), dengan `TASK-029` diverifikasi lokal penuh. |
+| Working tree | Branch `codex-independent/task-029-domain-https-release-p0` bersih dari perubahan tak terkait. |
+| Progress keseluruhan | 32 dari 63 task, **50,8%** (tetap 32/63 sampai `TASK-029` di-merge) |
+| Progress P0 | 32 dari 33 task, **97,0%** (tetap 32/33 sampai `TASK-029` di-merge) |
 
 Jumlah task dan status batch mengikuti [MASTER_ROADMAP.md lokal](docs/development/MASTER_ROADMAP.md#3-checkpoint-eksekusi). Snapshot task di TASKS.md dan status eksekusi pascamerge dilacak melalui roadmap serta bukti PR.
 
@@ -84,9 +84,9 @@ Jumlah task dan status batch mengikuti [MASTER_ROADMAP.md lokal](docs/developmen
 
 ## Next action
 
-1. Menunggu review pemilik atas Draft PR penutup Phase 08 (`PHASE-08_quality_maintenance_readiness.md`, perbaikan link `BATCH-05_design_foundation.md`, dan pembaruan `PROGRESS.md`).
-2. Phase 08 sudah selesai; langkah berikutnya adalah `TASK-029` (Phase 09) hanya setelah instruksi eksplisit pemilik.
-3. Jangan memulai `TASK-029`, jangan merge tanpa persetujuan pemilik, dan jangan menyentuh produksi.
+1. Menunggu review pemilik atas Draft PR `TASK-029` ([laporan TASK-029](docs/development/reports/BATCH-09_TASK-029_domain_https_release_p0.md) & [PHASE-09_release_readiness.md](docs/development/reports/PHASE-09_release_readiness.md)) beserta hasil Foundation CI.
+2. Setelah `TASK-029` di-merge, persetujuan terpisah pemilik tetap diperlukan untuk blocker pra-rilis (`environment.ts` prod support, `next.config.ts` CSP/HSTS), pembuatan resource produksi terisolasi (`Neon prod`, `davidatha-prod` R2), migration produksi, dan deployment ke `davidatha.my.id`.
+3. Jangan memulai Phase 10 / P1, jangan deploy ke produksi, jangan ubah DNS, dan jangan aktifkan distribution sebelum persetujuan eksplisit pemilik.
 
 Pada handoff dengan working tree berbeda, periksa perubahan yang belum dikomit dan status PR/CI sebelum menentukan task aktif. Gunakan branch serta SHA aktual sebagai dasar pembaruan snapshot.
 
