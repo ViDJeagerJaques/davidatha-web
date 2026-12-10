@@ -6,6 +6,7 @@ import {
 } from "@/lib/server/admin-project-http";
 import { canonicalAuthRequest } from "@/lib/server/auth-http";
 import { authEnvironment } from "@/lib/server/auth-policy";
+import { enforceAdminRoutePrecheck } from "@/lib/server/authorization";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,6 +18,9 @@ async function runWithDb(
   id: string,
   handler: (canonical: Request, db: Awaited<ReturnType<typeof connectDatabase>>["db"], config: ReturnType<typeof authEnvironment>, id: string) => Promise<Response>,
 ) {
+  const precheck = enforceAdminRoutePrecheck(request);
+  if (precheck) return precheck;
+
   try {
     const config = authEnvironment(process.env);
     const canonical = canonicalAuthRequest(request, config.origin);

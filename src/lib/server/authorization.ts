@@ -41,6 +41,35 @@ export function hasSessionCookie(headers: Headers): boolean {
     .some((name) => name.endsWith(".session_token"));
 }
 
+/**
+ * Shared pre-check for all /api/admin/* routes:
+ * rejects cross-origin non-GET/HEAD mutations (403) and unauthenticated callers (401)
+ * before authEnvironment or connectDatabase so unauthenticated requests never return 503.
+ */
+export function enforceAdminRoutePrecheck(request: Request): Response | null {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    let reqOrigin: string | null = null;
+    try {
+      reqOrigin = new URL(request.url).origin;
+    } catch {
+      reqOrigin = null;
+    }
+    if (!reqOrigin || request.headers.get("origin") !== reqOrigin) {
+      return Response.json(
+        { ok: false, error: { code: "INVALID_ORIGIN" } },
+        { status: 403, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+  }
+  if (!hasSessionCookie(request.headers)) {
+    return Response.json(
+      { ok: false, error: { code: "UNAUTHENTICATED" } },
+      { status: 401, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+  return null;
+}
+
 /** Reject cross-origin or non-POST mutations before processing sensitive actions. */
 export function verifySameOriginMutation(request: Request, expectedOrigin: string): AuthorizationResult | null {
   let url: URL;

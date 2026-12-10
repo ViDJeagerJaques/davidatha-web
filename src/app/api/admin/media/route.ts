@@ -2,12 +2,16 @@ import { connectDatabase } from "@/db/connection";
 import { adminMediaRequest } from "@/lib/server/admin-media-http";
 import { canonicalAuthRequest } from "@/lib/server/auth-http";
 import { authEnvironment } from "@/lib/server/auth-policy";
+import { enforceAdminRoutePrecheck } from "@/lib/server/authorization";
 import { createR2Client, r2Environment } from "@/lib/server/r2-storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 async function handle(request: Request) {
+  const precheck = enforceAdminRoutePrecheck(request);
+  if (precheck) return precheck;
+
   try {
     const authConfig = authEnvironment(process.env);
     const canonical = canonicalAuthRequest(request, authConfig.origin);
