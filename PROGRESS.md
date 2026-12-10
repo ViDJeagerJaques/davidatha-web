@@ -76,7 +76,7 @@ Jumlah task dan status batch mengikuti [MASTER_ROADMAP.md lokal](docs/developmen
 - **R2 dan lisensi.** Verifikasi staging/final, akses delivery, stale grant, concurrency, conditional promotion, checksum, budget controls, biaya dan fallback masih terbuka. Pertahankan attachment gate dan hak distribusi. Billing alert tidak dianggap spending cap. Ambang budget guard provider masih memerlukan keputusan pemilik.
 - **CMS dan distribusi.** Bukti acceptance terbatas pada subset Project teks. Modul Project/Profile lengkap, CMS UI, preview UI, validator/DTO dan aturan domain termasuk taxonomy, serta integrasi search, sitemap, CDN/cache invalidation dan media mengikuti task terkait. Coverage penuh FR-132/AC-132 masih menunggu integrasi modul.
 - **Idempotency.** Pertahankan 24 jam replay berbasis waktu server dengan toleransi masa depan maksimal 5 menit. Ledger SELECT/INSERT untuk runtime, cleanup manual eligible setelah 30 hari dan mengikuti TASK-057. Secret HMAC khusus stabil antar-instance per environment dan memakai rotasi overlap. [Prosedur HMAC](docs/development/ENVIRONMENT.md#konfigurasi-idempotency-cms)
-- **Backup dan restore.** Kontrak identitas bukan bukti efek eksternal. Rekonsiliasi outcome ambigu sebelum mencoba ulang. Backup aktual, restore drill, cleanup produksi, RPO/RTO dan jadwal backup masih terbuka. Pertahankan OD-04, OD-05 dan TASK-057 sebelum gate rilis terkait.
+- **Backup dan restore.** Kontrak identitas bukan bukti efek eksternal. Rekonsiliasi outcome ambigu sebelum mencoba ulang. Restore drill terisolasi sudah terbukti di `TASK-027` pada dataset sintetis, sementara backup aktual terjadwal, RPO/RTO (masih perkiraan), dan cleanup produksi tetap terbuka. Pertahankan OD-04, OD-05 dan TASK-057 sebelum gate rilis terkait.
 - **Retensi dan hak akses.** Pertahankan tiga backup valid terenkripsi terakhir. Cleanup data atau media memerlukan pemeriksaan eligibility dan dependency. Fresh reauthentication berlaku untuk approval/promosi restore melalui CMS. Jalur operator memakai credential dan otorisasi tersendiri.
 - **Dependency hasil review.** Versi exact Better Auth dan QR generator mengikuti konfigurasi repository yang disetujui. Perubahan dependency, konfigurasi produksi dan provisioning akun admin asli memerlukan approval sesuai scope.
 - **Rilis P0.** First paint cold/warm dengan CSP produksi, performance budget transfer halaman, Lighthouse dan Core Web Vitals, ESLint EOL, serta evaluasi enforcement branch protection/required checks tetap terbuka.
@@ -84,9 +84,9 @@ Jumlah task dan status batch mengikuti [MASTER_ROADMAP.md lokal](docs/developmen
 
 ## Next action
 
-1. Menunggu review pemilik atas Draft PR `TASK-020` beserta hasil Foundation CI pada HEAD terbaru.
-2. Setelah merge disetujui dan CI `main` lulus, buat laporan `BATCH-06B_TASK-020_media_upload_private_distribution.md` dan `BATCH-06B_media_storage.md` serta perbarui `MASTER_ROADMAP.md`.
-3. Stop condition saat ini adalah **Ready for Review** untuk `TASK-020`. Jangan merge, menerapkan migration ke database permanen, menyentuh produksi, atau memulai Batch 07.
+1. Menunggu review pemilik atas Draft PR #24 (laporan penutupan Batch 09) beserta hasil Foundation CI pada HEAD terbaru.
+2. Setelah merge disetujui dan CI `main` lulus, Batch 09 resmi selesai dan langkah berikutnya adalah `TASK-028` (Phase 08) setelah instruksi eksplisit pemilik.
+3. Stop condition saat ini adalah **Ready for Review** untuk PR #24. Jangan merge, jangan memulai `TASK-028`, jangan menyentuh produksi.
 
 Pada handoff dengan working tree berbeda, periksa perubahan yang belum dikomit dan status PR/CI sebelum menentukan task aktif. Gunakan branch serta SHA aktual sebagai dasar pembaruan snapshot.
 
