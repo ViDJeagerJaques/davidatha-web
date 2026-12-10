@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { WorkspaceShell } from "@/components/shell/WorkspaceShell";
 import { connectDatabase } from "@/db/connection";
 import { listPublicRepositoryReferences } from "@/lib/server/project-service";
 
@@ -18,8 +19,9 @@ export default async function PublicGithubActivityPage() {
   }
 
   return (
-    <main className="mx-auto max-w-4xl space-y-8 px-6 py-12">
-      <header className="space-y-2 border-b border-current/15 pb-4">
+    <WorkspaceShell>
+      <div className="mx-auto max-w-4xl space-y-8">
+        <header className="space-y-2 border-b border-current/15 pb-4">
         <nav aria-label="Navigasi" className="flex flex-wrap gap-4 text-xs">
           <Link href="/" className="text-link underline underline-offset-4">
             Beranda
@@ -77,6 +79,7 @@ export default async function PublicGithubActivityPage() {
           ))}
         </ul>
       )}
-    </main>
+      </div>
+    </WorkspaceShell>
   );
 }

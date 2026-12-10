@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { RichTextRenderer } from "@/components/rich-text/RichTextRenderer";
+import { WorkspaceShell } from "@/components/shell/WorkspaceShell";
 import { connectDatabase } from "@/db/connection";
 import { parseStoredRichText } from "@/lib/rich-text";
 import { getPublicProfileBundle } from "@/lib/server/profile-service";
@@ -30,8 +31,9 @@ export default async function PublicProfilePage({
   }
 
   return (
-    <main className="mx-auto max-w-3xl space-y-8 px-6 py-12">
-      <header className="space-y-2 border-b border-current/15 pb-4">
+    <WorkspaceShell socialLinks={profile?.socialLinks}>
+      <div className="mx-auto max-w-3xl space-y-8">
+        <header className="space-y-2 border-b border-current/15 pb-4">
         <nav aria-label="Navigasi" className="flex flex-wrap gap-4 text-xs">
           <Link href="/" className="text-link underline underline-offset-4">
             Beranda
@@ -65,7 +67,7 @@ export default async function PublicProfilePage({
               {profile.headline ? <h2 className="type-functional text-xl font-semibold">{profile.headline}</h2> : null}
               {profile.bio ? <p className="text-sm leading-7 opacity-90">{profile.bio}</p> : null}
               {profile.cvUrl ? (
-                <p>
+                <p id="cv">
                   <a
                     href={profile.cvUrl}
                     target="_blank"
@@ -86,7 +88,7 @@ export default async function PublicProfilePage({
           ) : null}
 
           {profile.socialLinks.length > 0 ? (
-            <section aria-labelledby="profile-social-heading" className="space-y-2">
+            <section id="social" aria-labelledby="profile-social-heading" className="space-y-2">
               <h2 id="profile-social-heading" className="type-functional text-base font-semibold">
                 Tautan Sosial
               </h2>
@@ -108,7 +110,7 @@ export default async function PublicProfilePage({
           ) : null}
 
           {profile.certificates.length > 0 ? (
-            <section aria-labelledby="profile-cert-heading" className="space-y-3">
+            <section id="certificates" aria-labelledby="profile-cert-heading" className="space-y-3">
               <h2 id="profile-cert-heading" className="type-functional text-base font-semibold">
                 Sertifikat
               </h2>
@@ -149,6 +151,7 @@ export default async function PublicProfilePage({
           ) : null}
         </article>
       )}
-    </main>
+      </div>
+    </WorkspaceShell>
   );
 }
