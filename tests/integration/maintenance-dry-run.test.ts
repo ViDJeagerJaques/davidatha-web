@@ -75,6 +75,11 @@ describe.skipIf(!pgBin && !disposableCI)("TASK-057 OD-04 Maintenance dry-run on 
         await owner.query(sqlText.replaceAll(':"runtime_role"', escapeIdentifier(runtimeRole)));
       }
       await owner.query(`
+        DELETE FROM profile_certificates;
+        DELETE FROM profile_social_links;
+        DELETE FROM profile_contact_methods;
+        DELETE FROM profiles;
+        DELETE FROM now_activities;
         DELETE FROM project_technologies;
         DELETE FROM repository_references;
         DELETE FROM projects;
@@ -91,6 +96,11 @@ describe.skipIf(!pgBin && !disposableCI)("TASK-057 OD-04 Maintenance dry-run on 
     if (!pgBin && owner) {
       await owner
         .query(`
+          DELETE FROM profile_certificates;
+          DELETE FROM profile_social_links;
+          DELETE FROM profile_contact_methods;
+          DELETE FROM profiles;
+          DELETE FROM now_activities;
           DELETE FROM project_technologies;
           DELETE FROM repository_references;
           DELETE FROM projects;

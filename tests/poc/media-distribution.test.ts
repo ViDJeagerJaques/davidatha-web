@@ -101,6 +101,8 @@ describe.skipIf(!pgBin || !r2Config)("TASK-020 media upload, persistent quota, a
       await grantAuthFixture(fixture);
       await applySqlGrants(fixture.owner, "scripts/cms-runtime-grants.sql", fixture.runtime);
       await applySqlGrants(fixture.owner, "scripts/media-runtime-grants.sql", fixture.runtime);
+      await applySqlGrants(fixture.owner, "scripts/profile-runtime-grants.sql", fixture.runtime);
+      await applySqlGrants(fixture.owner, "scripts/project-runtime-grants.sql", fixture.runtime);
       await Promise.all([runtimeA.connect(), runtimeB.connect(), operator.connect()]);
 
       process.env.CMS_IDEMPOTENCY_HMAC_KEY = randomBytes(32).toString("hex");
@@ -475,6 +477,18 @@ describe.skipIf(!pgBin || !r2Config)("TASK-020 media upload, persistent quota, a
       // 11. Reconcile expired pending reservations & clean up orphans; verify referenced assets are NOT deleted
       const future = new Date(Date.now() + 10 * 60 * 1000);
       expect(await reconcileExpiredMediaReservations(dbA, future)).toBeGreaterThanOrEqual(1);
+      const youngCleanup = await reconcileAndCleanupOrphanMedia({
+        db: dbA,
+        r2Client: r2,
+        r2Config: r2Config!,
+        actorUserId: "admin",
+        requestId: "req-cleanup-young",
+        prefix: runPrefix,
+        now: future,
+      });
+      expect(youngCleanup.cleanedCount).toBe(0);
+
+      const orphanEligibleAt = new Date(Math.max(Date.now(), future.getTime()) + 8 * 86_400_000);
       const cleanup = await reconcileAndCleanupOrphanMedia({
         db: dbA,
         r2Client: r2,
@@ -482,7 +496,7 @@ describe.skipIf(!pgBin || !r2Config)("TASK-020 media upload, persistent quota, a
         actorUserId: "admin",
         requestId: "req-cleanup",
         prefix: runPrefix,
-        now: future,
+        now: orphanEligibleAt,
       });
       expect(cleanup.cleanedCount).toBeGreaterThanOrEqual(2);
       expect(cleanup.cleanupFailures).toEqual([]);

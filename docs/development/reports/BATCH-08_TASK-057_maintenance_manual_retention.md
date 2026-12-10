@@ -49,6 +49,9 @@ Pengujian pada PostgreSQL 19 disposable dengan role `runtime` membuktikan:
 - `planManualRetentionCleanup` mempertahankan `3` snapshot `verified` terbaru (`b4`, `b3`, `b2`), mengabaikan snapshot parsial (`b5-partial`), dan hanya menandai `b1` eligible.
 - `quotaReconciliation.consistent === true` (`usedBytes: 2800`, `reservedBytes: 1050`) dan `operationalLogsRedacted === true` (serta mendeteksi `X-Amz-Signature` pada `backup-ledger.jsonl` sebagai `false`).
 - CLI `scripts/maintenance-dry-run.mjs` berjalan bersih dengan role `runtime` dan `--allow-disposable=true`.
+- Perbaikan Ronde 2:
+  1. **FK-safe cleanup ([maintenance-dry-run.test.ts](../../../tests/integration/maintenance-dry-run.test.ts)):** `beforeAll` dan `afterAll` menghapus `profile_certificates`, `profile_social_links`, `profile_contact_methods`, `profiles`, dan `now_activities` sebelum `project_technologies`, `repository_references`, `projects`, `content_media`, dan `content_items` agar aman terhadap FK `profiles_matching_root_fk` ketika test lain meninggalkan baris `profiles`.
+  2. **Keselarasan kontrak 7 hari & grant pada test PoC ([media-regression.test.ts](../../../tests/poc/media-regression.test.ts), [media-distribution.test.ts](../../../tests/poc/media-distribution.test.ts)):** menambahkan `scripts/profile-runtime-grants.sql` dan `scripts/project-runtime-grants.sql` pada setup fixture (karena `reconcileAndCleanupOrphanMedia` memeriksa `projects`, `profile_certificates`, dan `profiles`), memverifikasi orphan 0 hari (`now = expiredAt`/`future`) tidak dibersihkan (`cleanedCount === 0`), dan meneruskan `now + 8 hari` untuk skenario pembersihan orphan.
 
 ## 4. Quality Gates Lokal
 
@@ -58,6 +61,7 @@ Pengujian pada PostgreSQL 19 disposable dengan role `runtime` membuktikan:
 | Typecheck | `pnpm typecheck` | **PASS** (exit 0) |
 | Unit Tests | `pnpm test` | **PASS** — `16 passed (16)` files, `54 passed (54)` tests (termasuk `tests/unit/maintenance-retention.test.ts`) |
 | Integration Tests | `pnpm test:integration` (`TASK010_PG_BIN=C:\Program Files\PostgreSQL\19\bin`) | **PASS** (aktif) — `10 passed \| 1 skipped (11)` files, `19 passed \| 2 skipped (21)` tests (`runtime-disposable.test.ts` skipped: 2) |
+| PoC Media Tests | `pnpm exec vitest run tests/poc/media-regression.test.ts tests/poc/media-distribution.test.ts` | **PASS** — `2 passed (2)` files, `2 passed (2)` tests (menguji kontrak 7 hari & R2 nonprod `davidatha-dev`) |
 | E2E Tests | `pnpm exec playwright test --workers=1` | **PASS** — `22 passed, 0 failed, 0 skipped` |
 | Build | `pnpm build` | **PASS** (exit 0) |
 | Peer Dependencies | `pnpm peers check` | **PASS** (`No peer dependency issues found`) |
