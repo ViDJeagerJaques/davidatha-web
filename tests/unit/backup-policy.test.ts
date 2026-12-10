@@ -8,11 +8,13 @@ vi.mock("server-only", () => ({}));
 import {
   assertDistinctBackupKeys,
   assertSafeArchiveEntryPath,
+  BACKUP_DEFAULT_MAX_DECOMPRESSED_BYTES,
   BACKUP_SCHEMA_VERSION,
   BackupCryptoError,
   decryptBackupArchiveFromFile,
   encryptBackupArchiveToFile,
   parse256BitKey,
+  resolveMaxDecompressedBytes,
   sha256Hex,
   signManifestHmac,
   verifyManifestHmac,
@@ -184,5 +186,14 @@ describe("TASK-027 backup crypto, manifest HMAC, bounds, ledger, and retention p
 
     expect(plan.keepIds).toEqual(["b5", "b4", "b2"]);
     expect(plan.eligibleForManualDeleteIds).toEqual(["b1"]);
+  });
+
+  it("defaults BACKUP_MAX_DECOMPRESSED_BYTES above 2 GB P0 ceiling and validates env overrides", () => {
+    expect(BACKUP_DEFAULT_MAX_DECOMPRESSED_BYTES).toBeGreaterThan(2 * 1024 * 1024 * 1024);
+    expect(resolveMaxDecompressedBytes({})).toBe(BACKUP_DEFAULT_MAX_DECOMPRESSED_BYTES);
+    expect(resolveMaxDecompressedBytes({ BACKUP_MAX_DECOMPRESSED_BYTES: "4096" })).toBe(4096);
+    expect(() => resolveMaxDecompressedBytes({ BACKUP_MAX_DECOMPRESSED_BYTES: "100" })).toThrow(
+      BackupCryptoError,
+    );
   });
 });

@@ -17,9 +17,24 @@ export const BACKUP_SCHEMA_VERSION = "1.0.0" as const;
 export const BACKUP_CIPHER_ALGORITHM = "AES-256-GCM" as const;
 export const BACKUP_KDF_ALGORITHM = "HKDF-SHA256" as const;
 export const BACKUP_ARCHIVE_MAGIC = Buffer.from("DAVBKP01", "ascii");
-export const BACKUP_DEFAULT_MAX_DECOMPRESSED_BYTES = 128 * 1024 * 1024;
+export const BACKUP_DEFAULT_MAX_DECOMPRESSED_BYTES = 2 * 1024 * 1024 * 1024 + 128 * 1024 * 1024;
 export const BACKUP_MAX_ENTRIES = 10_000;
-export const BACKUP_MAX_ENTRY_BYTES = 32 * 1024 * 1024;
+export const BACKUP_MAX_ENTRY_BYTES = 64 * 1024 * 1024;
+
+export function resolveMaxDecompressedBytes(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): number {
+  const raw = env.BACKUP_MAX_DECOMPRESSED_BYTES?.trim();
+  if (!raw) return BACKUP_DEFAULT_MAX_DECOMPRESSED_BYTES;
+  const parsed = Number(raw);
+  if (!Number.isSafeInteger(parsed) || parsed < 1024) {
+    throw new BackupCryptoError(
+      "INVALID_MAX_DECOMPRESSED_BYTES",
+      "BACKUP_MAX_DECOMPRESSED_BYTES must be an integer >= 1024",
+    );
+  }
+  return parsed;
+}
 
 export type BackupManifestDatabase = {
   format: "pg_dump-custom";

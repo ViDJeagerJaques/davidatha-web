@@ -33,9 +33,14 @@ export default async function AdminProfilePage() {
               <Link href="/admin/content" className="type-label text-link underline underline-offset-4">
                 Konten CMS
               </Link>
-              <Link href="/admin/settings" className="type-label text-link underline underline-offset-4">
-                Pengaturan akun
-              </Link>
+              <div className="flex flex-wrap gap-4">
+                <Link href="/admin/backup" className="type-label text-link underline underline-offset-4">
+                  Backup &amp; Pemulihan
+                </Link>
+                <Link href="/admin/settings" className="type-label text-link underline underline-offset-4">
+                  Pengaturan akun
+                </Link>
+              </div>
             </div>
             <h1 id="admin-profile-title" className="type-functional">
               Pengelolaan Profile &amp; Now

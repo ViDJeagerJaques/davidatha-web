@@ -42,6 +42,9 @@ export default async function AdminProjectsPage() {
                 <Link href="/admin/profile" className="type-label text-link underline underline-offset-4">
                   Profil & Now
                 </Link>
+                <Link href="/admin/backup" className="type-label text-link underline underline-offset-4">
+                  Backup &amp; Pemulihan
+                </Link>
                 <Link href="/admin/settings" className="type-label text-link underline underline-offset-4">
                   Pengaturan akun
                 </Link>

@@ -4,9 +4,11 @@ import { randomUUID } from "node:crypto";
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
+import { escapeIdentifier } from "pg";
 import {
+  auditLogs,
   cmsMutationResults,
   contentItems,
   mediaAssets,
@@ -30,7 +32,8 @@ import {
   verifyManifestHmac,
 } from "./backup-crypto.ts";
 import { validateDatabaseUrl, validateEnvironment, type LocalEnvironment } from "./environment.ts";
-import { GLOBAL_MEDIA_SCOPE } from "./media-quota.ts";
+
+const GLOBAL_MEDIA_SCOPE = "global:p0_media";
 
 const execFileAsync = promisify(execFile);
 
@@ -644,6 +647,11 @@ export async function restoreBackupToIsolatedTarget(params: {
   pgBinDir?: string;
   allowDisposableTarget?: boolean;
   restoreDatabase?: (dumpBuffer: Buffer) => Promise<void>;
+  runtimeGrants?: {
+    runtimeRole: string;
+    grantFiles?: string[];
+    applyExtraGrants?: () => Promise<void>;
+  };
   postCutOffPrivacyChanges?: Array<{ contentId: string; becamePrivateOrTrashedAt: string }>;
   maxDecompressedBytes?: number;
 }): Promise<{
@@ -655,6 +663,7 @@ export async function restoreBackupToIsolatedTarget(params: {
   reconciledUsedBytes: number;
   idempotencyLedgerCount: number;
   privacyDriftCount: number;
+  runtimeGrantsApplied: boolean;
   timings: RestoreDrillTimings;
 }> {
   validateEnvironment(params.targetEnvironment);
@@ -706,6 +715,35 @@ export async function restoreBackupToIsolatedTarget(params: {
       dumpBuffer: verified.databaseDump,
       pgBinDir: params.pgBinDir,
     });
+  }
+
+  let runtimeGrantsApplied = false;
+  if (params.runtimeGrants) {
+    const quotedRole = escapeIdentifier(params.runtimeGrants.runtimeRole);
+    const grantFiles = params.runtimeGrants.grantFiles ?? [
+      "scripts/cms-runtime-grants.sql",
+      "scripts/media-runtime-grants.sql",
+      "scripts/profile-runtime-grants.sql",
+      "scripts/project-runtime-grants.sql",
+    ];
+    await params.targetDb.execute(sql.raw(`GRANT USAGE ON SCHEMA public TO ${quotedRole};`));
+    await params.targetDb.execute(
+      sql.raw(`GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.categories, public.tags TO ${quotedRole};`),
+    );
+    await params.targetDb.execute(
+      sql.raw(`GRANT SELECT, INSERT, UPDATE ON TABLE public.website_settings TO ${quotedRole};`),
+    );
+    await params.targetDb.execute(
+      sql.raw(`GRANT SELECT, INSERT ON TABLE public.audit_logs TO ${quotedRole};`),
+    );
+    for (const file of grantFiles) {
+      const sqlText = await readFile(file, "utf8");
+      await params.targetDb.execute(sql.raw(sqlText.replaceAll(':"runtime_role"', quotedRole)));
+    }
+    if (params.runtimeGrants.applyExtraGrants) {
+      await params.runtimeGrants.applyExtraGrants();
+    }
+    runtimeGrantsApplied = true;
   }
   const dbRestoreMs = Math.round(performance.now() - dbStart);
 
@@ -790,11 +828,47 @@ export async function restoreBackupToIsolatedTarget(params: {
   });
   const reconcileMs = Math.round(performance.now() - reconcileStart);
 
-  const cutOffMs = Date.parse(verified.manifest.cutOffAt);
-  const privacyDriftCount = (params.postCutOffPrivacyChanges ?? []).filter((item) => {
+  const cutOffDate = new Date(verified.manifest.cutOffAt);
+  const cutOffMs = cutOffDate.getTime();
+  const auditPrivacyRows = await params.targetDb
+    .select({
+      targetRef: auditLogs.targetRef,
+      metadata: auditLogs.metadata,
+    })
+    .from(auditLogs)
+    .where(
+      and(
+        eq(auditLogs.action, "cms.lifecycle"),
+        eq(auditLogs.outcome, "success"),
+        gt(auditLogs.createdAt, cutOffDate),
+      ),
+    );
+
+  const driftedContentIds = new Set<string>();
+  for (const row of auditPrivacyRows) {
+    const meta = row.metadata as {
+      fromVisibility?: unknown;
+      toVisibility?: unknown;
+      fromStatus?: unknown;
+      toStatus?: unknown;
+    };
+    const becamePrivate =
+      (meta?.fromVisibility === "public" || meta?.fromVisibility === "unlisted") &&
+      meta?.toVisibility === "private";
+    const becameTrashedOrArchived =
+      meta?.fromStatus === "published" &&
+      (meta?.toStatus === "trash" || meta?.toStatus === "archived");
+    if (becamePrivate || becameTrashedOrArchived) {
+      driftedContentIds.add(row.targetRef ?? `audit-${driftedContentIds.size}`);
+    }
+  }
+  for (const item of params.postCutOffPrivacyChanges ?? []) {
     const changedMs = Date.parse(item.becamePrivateOrTrashedAt);
-    return Number.isFinite(changedMs) && changedMs > cutOffMs;
-  }).length;
+    if (Number.isFinite(changedMs) && changedMs > cutOffMs) {
+      driftedContentIds.add(item.contentId);
+    }
+  }
+  const privacyDriftCount = driftedContentIds.size;
 
   const totalMs = Math.round(performance.now() - totalStart);
 
@@ -806,7 +880,7 @@ export async function restoreBackupToIsolatedTarget(params: {
       outcome: "success",
       keyId: params.keys.keyId,
       operator: params.operator,
-      detail: { totalMs, privacyDriftCount },
+      detail: { totalMs, privacyDriftCount, runtimeGrantsApplied },
     });
   }
 
@@ -819,6 +893,7 @@ export async function restoreBackupToIsolatedTarget(params: {
     reconciledUsedBytes: reconcileResult.reconciledUsedBytes,
     idempotencyLedgerCount: reconcileResult.idempotencyLedgerCount,
     privacyDriftCount,
+    runtimeGrantsApplied,
     timings: {
       verifyMs,
       dbRestoreMs,

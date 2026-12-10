@@ -56,9 +56,14 @@ export default async function AdminContentPage() {
               <Link href="/" className="type-label text-link underline underline-offset-4">
                 davidatha.my.id
               </Link>
-              <Link href="/admin/settings" className="type-label text-link underline underline-offset-4">
-                Pengaturan akun
-              </Link>
+              <div className="flex flex-wrap gap-4">
+                <Link href="/admin/backup" className="type-label text-link underline underline-offset-4">
+                  Backup &amp; Pemulihan
+                </Link>
+                <Link href="/admin/settings" className="type-label text-link underline underline-offset-4">
+                  Pengaturan akun
+                </Link>
+              </div>
             </div>
             <h1 id="content-page-title" className="type-functional">
               Pengelolaan konten &amp; rich text (CMS)

@@ -207,6 +207,12 @@ Karena log `audit_logs` di database ikut hilang apabila database utama rusak, se
 5. **Rekonsiliasi Privasi (`QA-011`):** Periksa konten yang sempat berubah dari `public` ke `private` atau `trash` setelah `cutOffAt`; pastikan tidak ada konten privat atau aset terlarang yang terbuka.
 6. **Verifikasi & Promosi (`REV-29`):** Jalankan smoke test pada target terisolasi; lakukan **fresh reauthentication** FullAdmin di CMS dan catat persetujuan eksplisit pemilik sebelum promosi dengan rollback copy siap sedia. Catat hasil di `backup-operations.log.jsonl`.
 
+### 7.1 Operator CLI & Batas Memori Implementasi (`TASK-027`)
+
+- **Operator Script (`pnpm backup:op`):** Jalankan `pnpm backup:op create --env=development --dir=<path>`, `pnpm backup:op verify --env=development --snapshot=<dir>`, dan `pnpm backup:op restore-drill --env=test --snapshot=<dir> --restore-prefix=restore-drill/<id> --cleanup-restore-prefix`. Script berjalan fail-closed, menolak `VERCEL_ENV` maupun target non-loopback/produksi, memakai adapter R2 nonproduksi (`davidatha-dev`/`davidatha-test`) dengan prefix terisolasi `restore-drill/`, serta menerapkan ulang least-privilege runtime grants secara otomatis pasca-`pg_restore --clean`.
+- **Tanggung Jawab `QA-011` Operator:** Layanan restore memeriksa `audit_logs` (`cms.lifecycle`) di database secara otomatis untuk mendeteksi transisi `Public` → `Private`/`Trash` pasca-`cutOffAt`; namun bila database dipulihkan dari snapshot sebelum insiden, operator wajib meneruskan perubahan privasi eksternal pasca-`cutOffAt` melalui `postCutOffPrivacyChanges` atau meninjau audit eksternal sebelum menyetujui promosi (`approve-promotion` wajib menemukan `audit_logs` `backup.restore_drill` `success` untuk `backupId` terkait).
+- **Batas Ukuran & Memori (`BACKUP_MAX_DECOMPRESSED_BYTES`):** Default batas dekompresi adalah `2 GiB + 128 MiB` (`2281701376` byte) agar mencakup batas media P0 `2 GB` beserta dump DB dan manifest (dapat diubah lewat env `BACKUP_MAX_DECOMPRESSED_BYTES`). **Catatan keterbatasan:** `packBackupEntries` dan `decryptBackupArchiveFromFile` saat ini masih merakit buffer payload di memori Node.js sebelum/sesudah streaming `gzip`/`AES-256-GCM`; untuk arsip mendekati `2 GB`, proses operator memerlukan heap Node.js memadai (mis. `NODE_OPTIONS=--max-old-space-size=4096`). Streaming pack/unpack per-entry penuh dicatat sebagai tindak lanjut.
+
 ---
 
 ## 8. Test Plan Nonproduksi (Untuk Implementasi `TASK-027`)

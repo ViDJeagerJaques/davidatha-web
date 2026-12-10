@@ -1,4 +1,6 @@
+import { execFile } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { promisify } from "node:util";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import os from "node:os";
@@ -389,6 +391,31 @@ describe.skipIf(!pgBin && !disposableCI)("TASK-027 Backup & Disaster Recovery in
     const ledgerEntries = await readBackupLedger(path.join(tmpBackupRoot, BACKUP_LEDGER_FILENAME));
     expect(ledgerEntries.some((e) => e.backupId === snapshot.backupId && e.outcome === "success")).toBe(true);
 
+    // Operator CLI verify command works against the created snapshot
+    const execFileAsync = promisify(execFile);
+    const cliVerify = await execFileAsync(
+      process.execPath,
+      [
+        "--conditions=react-server",
+        "scripts/backup-operator.mjs",
+        "verify",
+        "--env=test",
+        "--skip-env-file=true",
+        `--snapshot=${snapshot.snapshotDir}`,
+      ],
+      {
+        env: {
+          ...process.env,
+          APP_ENV: "test",
+          VERCEL_ENV: "",
+          BACKUP_KEY_ID: keys.keyId,
+          BACKUP_ENCRYPTION_KEY: keys.encryptionKey.toString("hex"),
+          BACKUP_MANIFEST_HMAC_KEY: keys.hmacKey.toString("hex"),
+        },
+      },
+    );
+    expect(JSON.parse(cliVerify.stdout)).toMatchObject({ ok: true, command: "verify", backupId: snapshot.backupId });
+
     // 3. ST-18: Tampered manifest.hmac & corrupt archive rejected BEFORE target DB mutation
     const hmacPath = path.join(snapshot.snapshotDir, BACKUP_HMAC_FILENAME);
     const validHmac = readFileSync(hmacPath, "utf8");
@@ -422,7 +449,7 @@ describe.skipIf(!pgBin && !disposableCI)("TASK-027 Backup & Disaster Recovery in
     ).rejects.toThrow();
     writeFileSync(archivePath, validArchive);
 
-    // 4. QA-011 + OD-05 + DR-TIMED-01: Full isolated restore drill with stage timings
+    // 4. QA-011 + OD-05 + DR-TIMED-01: Full isolated restore drill with automatic runtime grants & audit-based privacyDriftCount
     const postCutOffTs = new Date(Date.parse(snapshot.manifest.cutOffAt) + 5_000).toISOString();
     const drill = await restoreBackupToIsolatedTarget({
       snapshotDir: snapshot.snapshotDir,
@@ -436,6 +463,13 @@ describe.skipIf(!pgBin && !disposableCI)("TASK-027 Backup & Disaster Recovery in
       pgBinDir: pgBin,
       allowDisposableTarget: Boolean(pgBin),
       restoreDatabase: pgBin ? undefined : async () => undefined,
+      runtimeGrants:
+        pgBin && fixture
+          ? {
+              runtimeRole,
+              applyExtraGrants: async () => grantAuthFixture(fixture!),
+            }
+          : undefined,
       postCutOffPrivacyChanges: [{ contentId: randomUUID(), becamePrivateOrTrashedAt: postCutOffTs }],
     });
 
@@ -445,21 +479,32 @@ describe.skipIf(!pgBin && !disposableCI)("TASK-027 Backup & Disaster Recovery in
     expect(drill.reconciledUsedBytes).toBe(mediaBytes.length);
     expect(drill.idempotencyLedgerCount).toBeGreaterThanOrEqual(1);
     expect(drill.privacyDriftCount).toBe(1);
+    expect(drill.runtimeGrantsApplied).toBe(Boolean(pgBin));
     expect(drill.timings.totalMs).toBeGreaterThanOrEqual(0);
     console.info("DR-TIMED-01_TIMINGS", JSON.stringify(drill.timings));
 
-    if (pgBin && fixture) {
-      await grantAuthFixture(fixture);
-      for (const file of [
-        "scripts/cms-runtime-grants.sql",
-        "scripts/media-runtime-grants.sql",
-        "scripts/profile-runtime-grants.sql",
-        "scripts/project-runtime-grants.sql",
-      ]) {
-        const sqlText = await readFile(file, "utf8");
-        await owner.query(sqlText.replaceAll(':"runtime_role"', escapeIdentifier(runtimeRole)));
-      }
-    }
+    // Verify audit_logs-derived privacyDriftCount when a cms.lifecycle Public->Private audit exists after cutOffAt
+    const auditDriftContentId = randomUUID();
+    await ownerDb.insert(auditLogs).values({
+      actorRef: email,
+      action: "cms.lifecycle",
+      targetRef: auditDriftContentId,
+      outcome: "success",
+      metadata: { fromVisibility: "public", toVisibility: "private" },
+      createdAt: new Date(Date.parse(snapshot.manifest.cutOffAt) + 10_000),
+    });
+    const drillWithAuditDrift = await restoreBackupToIsolatedTarget({
+      snapshotDir: snapshot.snapshotDir,
+      targetDb: ownerDb,
+      targetDatabaseUrl: ownerUrl,
+      targetEnvironment: "test",
+      keys,
+      targetStorage: mediaAdapter,
+      operator: email,
+      allowDisposableTarget: Boolean(pgBin),
+      restoreDatabase: async () => undefined,
+    });
+    expect(drillWithAuditDrift.privacyDriftCount).toBeGreaterThanOrEqual(1);
 
     // OD-05: Zero old sessions or verification rows survive restore
     const remainingSessions = await ownerDb.select({ id: session.id }).from(session);
@@ -530,8 +575,21 @@ describe.skipIf(!pgBin && !disposableCI)("TASK-027 Backup & Disaster Recovery in
     expect(staleRes.status).toBe(403);
     expect((await staleRes.json()).error.code).toBe("REAUTH_REQUIRED");
 
-    // Refresh secondFactorAt -> Fresh FullAdmin + explicit owner approval releases distribution_hold
+    // Refresh secondFactorAt -> unverified backupId without backup.restore_drill audit is rejected (409)
     await ownerDb.update(session).set({ secondFactorAt: new Date() });
+    const missingAuditRes = await adminBackupRequest(
+      new Request(`${origin}/api/admin/backup`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin, cookie: freshCookie },
+        body: JSON.stringify({ action: "approve-promotion", backupId: randomUUID(), ownerApproved: true, privacyReconciled: true }),
+      }),
+      runtimeDb,
+      authConfig,
+    );
+    expect(missingAuditRes.status).toBe(409);
+    expect((await missingAuditRes.json()).error.code).toBe("RESTORE_DRILL_AUDIT_REQUIRED");
+
+    // Verified backupId with backup.restore_drill audit + Fresh FullAdmin + explicit owner approval releases distribution_hold
     const approveRes = await adminBackupRequest(
       new Request(`${origin}/api/admin/backup`, {
         method: "POST",

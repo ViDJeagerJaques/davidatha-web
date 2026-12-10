@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { auditLogs, websiteSettings } from "../../db/schema.ts";
 import { recordSecurityAudit } from "./audit-log.ts";
@@ -136,6 +136,32 @@ export async function adminBackupRequest(
     }
 
     try {
+      const [drillAudit] = await db
+        .select({ id: auditLogs.id })
+        .from(auditLogs)
+        .where(
+          and(
+            eq(auditLogs.action, "backup.restore_drill"),
+            eq(auditLogs.targetRef, backupId),
+            eq(auditLogs.outcome, "success"),
+          ),
+        )
+        .limit(1);
+
+      if (!drillAudit) {
+        return respond(
+          {
+            ok: false,
+            error: {
+              code: "RESTORE_DRILL_AUDIT_REQUIRED",
+              message: "Verified backup.restore_drill audit record is required before promotion approval",
+              requestId,
+            },
+          },
+          409,
+        );
+      }
+
       const now = new Date();
       const nextHold = {
         active: false,
