@@ -1,3 +1,4 @@
+import type { S3Client } from "@aws-sdk/client-s3";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -16,7 +17,9 @@ import {
 } from "../../src/db/schema";
 import { validateDatabaseUrl } from "../../src/lib/server/environment";
 import { GLOBAL_MEDIA_SCOPE } from "../../src/lib/server/media-quota";
+import { reconcileAndCleanupOrphanMedia } from "../../src/lib/server/media-service";
 import { runMaintenanceDryRun } from "../../src/lib/server/maintenance-retention";
+import { r2Environment } from "../../src/lib/server/r2-storage";
 import { grantAuthFixture } from "../poc/auth-test-grants";
 import { disposablePostgres } from "../poc/postgres";
 
@@ -115,6 +118,7 @@ describe.skipIf(!pgBin && !disposableCI)("TASK-057 OD-04 Maintenance dry-run on 
     const trashOldId = randomUUID();
 
     const verifiedRefId = randomUUID();
+    const verifiedUnrefId = randomUUID();
     const orphanRefId = randomUUID();
     const orphanYoungId = randomUUID();
     const orphanOldId = randomUUID();
@@ -174,6 +178,21 @@ describe.skipIf(!pgBin && !disposableCI)("TASK-057 OD-04 Maintenance dry-run on 
         grantExpiresAt: daysAgo(1),
         createdAt: daysAgo(20),
         updatedAt: daysAgo(20),
+      },
+      {
+        id: verifiedUnrefId,
+        stagingKey: `staging/${verifiedUnrefId}/1b`,
+        objectKey: `final/${verifiedUnrefId}/v1-${"d".repeat(64)}.png`,
+        mimeType: "image/png",
+        sizeBytes: 600,
+        reservedBytes: 0,
+        sha256: "d".repeat(64),
+        visibility: "private",
+        distributionAllowed: false,
+        verificationStatus: "verified",
+        grantExpiresAt: daysAgo(15),
+        createdAt: daysAgo(15),
+        updatedAt: daysAgo(15),
       },
       {
         id: orphanRefId,
@@ -274,10 +293,10 @@ describe.skipIf(!pgBin && !disposableCI)("TASK-057 OD-04 Maintenance dry-run on 
 
     await ownerDb
       .insert(mediaUsageBuckets)
-      .values({ scopeKey: GLOBAL_MEDIA_SCOPE, usedBytes: 2200, reservedBytes: 1050 })
+      .values({ scopeKey: GLOBAL_MEDIA_SCOPE, usedBytes: 2800, reservedBytes: 1050 })
       .onConflictDoUpdate({
         target: mediaUsageBuckets.scopeKey,
-        set: { usedBytes: 2200, reservedBytes: 1050 },
+        set: { usedBytes: 2800, reservedBytes: 1050 },
       });
 
     const report = await runMaintenanceDryRun({
@@ -303,11 +322,17 @@ describe.skipIf(!pgBin && !disposableCI)("TASK-057 OD-04 Maintenance dry-run on 
     expect(report.trashCandidates.find((c) => c.id === trashYoungId)?.eligible).toBe(false);
     expect(report.trashCandidates.find((c) => c.id === trashOldId)?.eligible).toBe(true);
 
-    // Media: referenced verified & referenced orphan NEVER eligible; unreferenced >= 7d eligible
+    // Media: referenced verified stays IN_USE_REFERENCED; unreferenced verified surfaces as VERIFIED_UNREFERENCED_REVIEW
     expect(report.mediaCandidates.find((c) => c.id === verifiedRefId)).toMatchObject({
       eligible: false,
       reason: "IN_USE_REFERENCED",
       referenceCount: 1,
+    });
+    expect(report.mediaCandidates.find((c) => c.id === verifiedUnrefId)).toMatchObject({
+      eligible: false,
+      reason: "VERIFIED_UNREFERENCED_REVIEW",
+      referenceCount: 0,
+      ageDays: 15,
     });
     expect(report.mediaCandidates.find((c) => c.id === orphanRefId)).toMatchObject({
       eligible: false,
@@ -332,8 +357,56 @@ describe.skipIf(!pgBin && !disposableCI)("TASK-057 OD-04 Maintenance dry-run on 
     // Verify ZERO rows deleted in DB
     const [mediaCount] = await ownerDb.select({ total: sql<number>`count(*)::int` }).from(mediaAssets);
     const [contentCount] = await ownerDb.select({ total: sql<number>`count(*)::int` }).from(contentItems);
-    expect(Number(mediaCount?.total)).toBe(7);
+    expect(Number(mediaCount?.total)).toBe(8);
     expect(Number(contentCount?.total)).toBe(3);
+
+    // Verify backup-ledger.jsonl secret/presigned-URL detection
+    const leakyLedgerReport = await runMaintenanceDryRun({
+      db: runtimeDb,
+      environment: "test",
+      now,
+      ledgerEntries: [
+        {
+          backupId: "b4",
+          cutOffAt: "2026-12-09T02:00:00Z",
+          outcome: "failed",
+          reason: "https://r2.example/obj?X-Amz-Signature=deadbeef",
+        },
+      ],
+    });
+    expect(leakyLedgerReport.ledgerAndLogs.operationalLogsRedacted).toBe(false);
+
+    // Verify reconcileAndCleanupOrphanMedia enforces 7-day age gate and 4-table reference check
+    const deletedR2Keys: string[] = [];
+    const r2Stub = {
+      async send(command: { constructor?: { name?: string }; input?: { Key?: string } }) {
+        if (command?.constructor?.name === "ListObjectsV2Command") {
+          return { Contents: [] };
+        }
+        if (command?.constructor?.name === "DeleteObjectCommand" && command.input?.Key) {
+          deletedR2Keys.push(command.input.Key);
+        }
+        return {};
+      },
+    } as unknown as S3Client;
+    const r2Config = r2Environment({
+      APP_ENV: "test",
+      R2_ACCOUNT_ID: "a".repeat(32),
+      R2_ACCESS_KEY_ID: "test-access-key",
+      R2_SECRET_ACCESS_KEY: "test-secret-key",
+      R2_BUCKET: "davidatha-test",
+    });
+    const cleanupResult = await reconcileAndCleanupOrphanMedia({
+      db: runtimeDb,
+      r2Client: r2Stub,
+      r2Config,
+      actorUserId: "admin-1",
+      requestId: "task057-7d-gate",
+      now,
+    });
+    // Only orphanOldId (>= 7d, 0 refs) is cleaned; orphanYoungId (< 7d) and orphanRefId (referenced) are preserved!
+    expect(cleanupResult.cleanedCount).toBe(1);
+    expect(deletedR2Keys).toEqual([`staging/${orphanOldId}/4`]);
 
     // Verify scripts/maintenance-dry-run.mjs CLI runs cleanly with runtime role & zero mutations
     const execFileAsync = promisify(execFile);

@@ -32,7 +32,7 @@ export const OD04_RETENTION_POLICIES = {
 } as const;
 
 const SECRET_LEAK_PATTERN =
-  /postgresql:\/\/|postgres:\/\/|-----BEGIN|AKIA[0-9A-Z]{16}|BACKUP_ENCRYPTION_KEY|BACKUP_MANIFEST_HMAC_KEY|R2_SECRET_ACCESS_KEY/i;
+  /postgresql:\/\/|postgres:\/\/|-----BEGIN|AKIA[0-9A-Z]{16}|BACKUP_ENCRYPTION_KEY|BACKUP_MANIFEST_HMAC_KEY|R2_SECRET_ACCESS_KEY|R2_ACCESS_KEY_ID|BETTER_AUTH_SECRET|X-Amz-Signature/i;
 
 export type DryRunCandidate = {
   category: "trash" | "orphan_media" | "staging_media" | "backup" | "idempotency_ledger" | "audit_log";
@@ -211,7 +211,7 @@ export async function evaluateMediaRetentionDryRun(
         id: asset.id,
         state: "verified",
         eligible: false,
-        reason: referenceCount > 0 ? "IN_USE_REFERENCED" : "VERIFIED_ACTIVE_ASSET",
+        reason: referenceCount > 0 ? "IN_USE_REFERENCED" : "VERIFIED_UNREFERENCED_REVIEW",
         referenceCount,
         ageDays: Number(diffDays(asset.updatedAt, now).toFixed(2)),
         estimatedReclaimBytes: 0,
@@ -341,7 +341,11 @@ export async function runMaintenanceDryRun(params: {
     OD04_RETENTION_POLICIES.backupKeepVerifiedCount,
   );
   const missedBackupCheck = detectMissedBackup(params.ledgerEntries ?? [], now, 24);
-  const operationalLogsRedacted = assertLogsRedacted(params.operationalLogLines ?? []);
+  const ledgerLines = (params.ledgerEntries ?? []).map((entry) => JSON.stringify(entry));
+  const operationalLogsRedacted = assertLogsRedacted([
+    ...(params.operationalLogLines ?? []),
+    ...ledgerLines,
+  ]);
 
   return {
     environment: params.environment,

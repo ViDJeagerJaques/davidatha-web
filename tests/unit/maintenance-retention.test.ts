@@ -23,6 +23,9 @@ describe("TASK-057 OD-04 manual retention policies and log redaction", () => {
     expect(assertLogsRedacted(['{"backupId":"b1","outcome":"success"}'])).toBe(true);
     expect(assertLogsRedacted(['{"dsn":"postgresql://user:pass@127.0.0.1:5432/db"}'])).toBe(false);
     expect(assertLogsRedacted(['{"key":"BACKUP_ENCRYPTION_KEY=abc"}'])).toBe(false);
+    expect(assertLogsRedacted(['{"key":"R2_ACCESS_KEY_ID=abc"}'])).toBe(false);
+    expect(assertLogsRedacted(['{"auth":"BETTER_AUTH_SECRET=xyz"}'])).toBe(false);
+    expect(assertLogsRedacted(['{"url":"https://bucket.r2.cloudflarestorage.com/obj?X-Amz-Signature=deadbeef"}'])).toBe(false);
   });
 
   it("never marks valid backups eligible before 3 newer verified replacements exist", () => {

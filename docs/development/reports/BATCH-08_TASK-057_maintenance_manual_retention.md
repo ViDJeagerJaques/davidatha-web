@@ -24,10 +24,10 @@
 
 | # | Area | Kebijakan Resmi (`OD-04` / `OD-05` / `PRIVACY.md`) | Aturan Eksekusi Manual & Fail-Closed |
 |---|---|---|---|
-| 1 | **Trash** | Retensi `30 hari` sebelum eligible dihapus permanen; restore (`OD-05`) kembali ke `draft` dengan mempertahankan `visibility` lama. | Cek `trashed_at >= 30 hari` & referensi relasi; bila `trashed_at` null -> tolak fail-closed. Penghapusan permanen wajib persetujuan pemilik. |
-| 2 | **Orphan media** | Retensi `7 hari` setelah dependency check. | Cek `referenceCount === 0` di `content_media`, `projects.cover_media_id`, `profile_certificates.evidence_id`, `profiles.cv_media_id` + kunci baris (`FOR UPDATE SKIP LOCKED` saat cleanup). Bila masih direferensikan -> **ditolak**. |
+| 1 | **Trash** | Retensi `30 hari` sebelum eligible dihapus permanen; restore (`OD-05`) kembali ke `draft` dengan mempertahankan `visibility` lama. | Eligibility Trash hanya ditentukan oleh umur `trashed_at >= 30 hari` (`referenceCount` hanya informatif). Purge konten Trash **tidak** otomatis menghapus medianya; media yang kehilangan seluruh referensi akan menjadi orphan dan mengikuti aturan `7 hari`. Bila `trashed_at` null -> tolak fail-closed. |
+| 2 | **Orphan media** | Retensi `7 hari` setelah dependency check. | Cek `referenceCount === 0` di 4 tabel (`content_media`, `projects.cover_media_id`, `profile_certificates.evidence_id`, `profiles.cv_media_id`) + umur `updated_at >= 7 hari` baik pada dry-run maupun `reconcileAndCleanupOrphanMedia` (`FOR UPDATE SKIP LOCKED`). Aset `verified` tanpa referensi ditandai `VERIFIED_UNREFERENCED_REVIEW` (`eligible: false`) untuk konfirmasi manual operator. |
 | 3 | **Failed staging** | Retensi `24 jam` atau setelah `grant_expires_at` berakhir, mana yang lebih lama. | Hanya eligible bila `referenceCount === 0`, `object_key IS NULL`, dan `now > max(created_at + 24h, grant_expires_at)`. Partial failure (`object_key` sudah terisi) -> fail-closed & dilaporkan. |
-| 4 | **Log & Ledger** | Log operasional (`backup-ledger.jsonl`, `backup-operations.log.jsonl`) `30 hari`; `audit_logs` `90 hari`; ledger `cms_mutation_results` `30 hari`. | Log wajib ter-redaksi (`assertLogsRedacted` menolak pola `postgresql://`, `BACKUP_ENCRYPTION_KEY`, `R2_SECRET_ACCESS_KEY`, dll.). |
+| 4 | **Log & Ledger** | Log operasional (`backup-ledger.jsonl`, `backup-operations.log.jsonl`) `30 hari`; `audit_logs` `90 hari`; ledger `cms_mutation_results` `30 hari`. | Kedua log operasional dan ledger diperiksa `assertLogsRedacted` (mendeteksi `postgresql://`, `BACKUP_ENCRYPTION_KEY`, `R2_SECRET_ACCESS_KEY`, `R2_ACCESS_KEY_ID`, `BETTER_AUTH_SECRET`, dan `X-Amz-Signature`). **Justifikasi ledger:** retensi `cms_mutation_results` (`30 hari`) dipinjam dari jendela log operasional karena tabel resmi [PRIVACY.md](../../security/PRIVACY.md) tidak mencantumkannya, dan memerlukan konfirmasi pemilik. |
 | 5 | **Feedback** | Review penghapusan setelah `90 hari` setelah selesai ditangani ([PRIVACY.md](../../security/PRIVACY.md)). | Fitur feedback/guestbook merupakan P1 (`activeInP0: false`); belum ada tabel feedback di skema P0. |
 | 6 | **Backup** | Pertahankan `3` snapshot `verified` terakhir (`n`, `n-1`, `n-2`). | `planManualRetentionCleanup` mengabaikan snapshot gagal/parsial dan **tidak pernah** menandai snapshot valid eligible sebelum `3` pengganti `verified` tersedia. |
 | 7 | **Dependency check** | Evaluasi tanpa perubahan dependency tanpa approval (`DEV-07`). | `pnpm peers check` bersih; `pnpm audit` bersih di CI; `eslint@9.39.5` (EOL Okt 2026) dipertahankan sampai `eslint-config-next` mendukung ESLint 10. |
@@ -42,11 +42,12 @@
 ## 3. Bukti Dry-Run Terisolasi ([maintenance-dry-run.test.ts](../../../tests/integration/maintenance-dry-run.test.ts))
 
 Pengujian pada PostgreSQL 19 disposable dengan role `runtime` membuktikan:
-- `destructiveActionsExecuted === 0` dan jumlah baris `media_assets` (`7`) serta `content_items` (`3`) tetap identik sebelum & sesudah dry-run.
-- Media `verified` yang direferensikan (`IN_USE_REFERENCED`) dan media `orphan` yang masih direferensikan (`ORPHAN_STILL_REFERENCED_FAIL_CLOSED`) **tidak terpilih** sebagai kandidat hapus.
+- `destructiveActionsExecuted === 0` dan jumlah baris `media_assets` (`8`) serta `content_items` (`3`) tetap identik sebelum & sesudah dry-run.
+- Media `verified` yang direferensikan (`IN_USE_REFERENCED`) dan media `orphan` yang masih direferensikan (`ORPHAN_STILL_REFERENCED_FAIL_CLOSED`) **tidak terpilih** sebagai kandidat hapus; media `verified` tanpa referensi (`VERIFIED_UNREFERENCED_REVIEW`) muncul sebagai kandidat tinjauan manual (`eligible: false`) dengan `ageDays` informatif.
+- `reconcileAndCleanupOrphanMedia` menegakkan gate umur `7 hari` dari `updated_at` dan pengecekan 4 tabel referensi: orphan `< 7 hari` dan orphan ter-referensi tidak dihapus dari R2, sedangkan orphan `>= 7 hari` tanpa referensi dibersihkan (`cleanedCount: 1`).
 - Staging `pending` dengan `object_key` terisi ditolak fail-closed (`STAGING_AMBIGUOUS_FINAL_KEY_FAIL_CLOSED`); hanya staging kedaluwarsa (`>= 24 jam` & grant berakhir) dan orphan tak-direferensikan `>= 7 hari` yang ditandai eligible.
 - `planManualRetentionCleanup` mempertahankan `3` snapshot `verified` terbaru (`b4`, `b3`, `b2`), mengabaikan snapshot parsial (`b5-partial`), dan hanya menandai `b1` eligible.
-- `quotaReconciliation.consistent === true` (`usedBytes: 2200`, `reservedBytes: 1050`) dan `operationalLogsRedacted === true`.
+- `quotaReconciliation.consistent === true` (`usedBytes: 2800`, `reservedBytes: 1050`) dan `operationalLogsRedacted === true` (serta mendeteksi `X-Amz-Signature` pada `backup-ledger.jsonl` sebagai `false`).
 - CLI `scripts/maintenance-dry-run.mjs` berjalan bersih dengan role `runtime` dan `--allow-disposable=true`.
 
 ## 4. Quality Gates Lokal
