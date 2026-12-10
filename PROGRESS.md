@@ -6,19 +6,19 @@ Checkpoint operasional lokal untuk handoff lintas sesi. Ikuti aturan [AGENTS.md]
 
 | Item | Status |
 |---|---|
-| Last updated | 10 Desember 2026 (`TASK-057` checklist `OD-04` & dry-run nonprod selesai; Draft PR dibuka untuk review) |
-| Active phase | Phase 08 — Testing & Release Preparation (`TASK-057` Ready for Review) |
-| Active batch | Phase 08 — **QA & Maintenance Readiness** (`TASK-028` Completed; `TASK-057` Draft PR dibuka; Phase 09 / `TASK-029` belum dimulai). |
-| Last completed task | TASK-028 Completed — Regresi P0 dan release security gates (PR #25 merged pada `724215e`) |
-| Next task | Menunggu review pemilik atas Draft PR `TASK-057` sebelum merge, lalu melanjutkan ke `TASK-029` (Phase 09) setelah instruksi eksplisit pemilik. |
-| Main SHA | `724215eadbecb3538714778aad77d4726d453e61` |
-| Active branch | `codex-independent/task-057-maintenance-manual-retention` |
-| Active PR | Draft PR `TASK-057` menuju `main` (siap untuk review, belum untuk merge). |
-| Last merged PR | [PR #25](https://github.com/ViDJeagerJaques/davidatha-web/pull/25), squash merge pada `724215eadbecb3538714778aad77d4726d453e61` |
-| CI status | Main pada `724215eadbecb3538714778aad77d4726d453e61` ([Main CI #74 / 48535014407](https://github.com/ViDJeagerJaques/davidatha-web/actions/runs/48535014407), `success`). |
-| Working tree | File terlacak bersih. Laporan historis Batch 05 tetap lokal/untracked. |
-| Progress keseluruhan | 31 dari 63 task, **49,2%** |
-| Progress P0 | 31 dari 33 task, **93,9%** |
+| Last updated | 10 Desember 2026 (Phase 08 selesai; PR penutup Phase 08 & perbaikan link `BATCH-05` disiapkan) |
+| Active phase | Phase 08 — QA & Maintenance Readiness (**Completed**; menunggu review PR penutup sebelum `TASK-029`) |
+| Active batch | Phase 08 — **QA & Maintenance Readiness** (`TASK-028` & `TASK-057` Completed; Phase 09 / `TASK-029` belum dimulai). |
+| Last completed task | TASK-057 Completed — Maintenance dan retensi manual `OD-04` (PR #26 merged pada `9659a35`) |
+| Next task | Phase 08 selesai; langkah berikut adalah `TASK-029` (Phase 09) hanya setelah instruksi eksplisit pemilik. |
+| Main SHA | `9659a35` |
+| Active branch | `codex-independent/phase-08-closure-batch-05-fix` |
+| Active PR | Draft PR penutup Phase 08 & perbaikan `BATCH-05_design_foundation.md` menuju `main` (siap untuk review, belum untuk merge). |
+| Last merged PR | [PR #26](https://github.com/ViDJeagerJaques/davidatha-web/pull/26), squash merge pada `9659a35` |
+| CI status | Main CI #78 pada `9659a35`, `success`. |
+| Working tree | Branch penutup Phase 08 bersih dari perubahan tak terkait. |
+| Progress keseluruhan | 32 dari 63 task, **50,8%** |
+| Progress P0 | 32 dari 33 task, **97,0%** |
 
 Jumlah task dan status batch mengikuti [MASTER_ROADMAP.md lokal](docs/development/MASTER_ROADMAP.md#3-checkpoint-eksekusi). Snapshot task di TASKS.md dan status eksekusi pascamerge dilacak melalui roadmap serta bukti PR.
 
@@ -84,9 +84,9 @@ Jumlah task dan status batch mengikuti [MASTER_ROADMAP.md lokal](docs/developmen
 
 ## Next action
 
-1. Menunggu review pemilik atas Draft PR `TASK-057` beserta hasil Foundation CI pada HEAD terbaru.
-2. Setelah merge disetujui dan CI `main` lulus, Phase 08 selesai dan langkah berikutnya adalah `TASK-029` (Phase 09) setelah instruksi eksplisit pemilik.
-3. Stop condition saat ini adalah **Ready for Review** untuk `TASK-057`. Jangan merge, jangan memulai `TASK-029`, jangan menyentuh produksi.
+1. Menunggu review pemilik atas Draft PR penutup Phase 08 (`PHASE-08_quality_maintenance_readiness.md`, perbaikan link `BATCH-05_design_foundation.md`, dan pembaruan `PROGRESS.md`).
+2. Phase 08 sudah selesai; langkah berikutnya adalah `TASK-029` (Phase 09) hanya setelah instruksi eksplisit pemilik.
+3. Jangan memulai `TASK-029`, jangan merge tanpa persetujuan pemilik, dan jangan menyentuh produksi.
 
 Pada handoff dengan working tree berbeda, periksa perubahan yang belum dikomit dan status PR/CI sebelum menentukan task aktif. Gunakan branch serta SHA aktual sebagai dasar pembaruan snapshot.
 
