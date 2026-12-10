@@ -25,6 +25,11 @@ export const AUDIT_ACTIONS = [
   "media.replace",
   "media.reconcile_orphan",
   "media.access_admin",
+  "backup.create",
+  "backup.verify",
+  "backup.restore_drill",
+  "backup.promote_approve",
+  "backup.retention_cleanup",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
