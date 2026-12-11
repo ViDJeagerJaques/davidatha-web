@@ -155,6 +155,61 @@ describe("production migration runner guards", () => {
     await expect(runProductionPreflightChecks(clientWithLedger, 10)).rejects.toThrow("already contains rows");
   });
 
+  it("handles SQLSTATE 3D000 when other database does not exist while still enforcing db/role identity", async () => {
+    const validIdentity = {
+      db: "davidatha_prod",
+      role: "davidatha_prod_user",
+      owner: "davidatha_prod_user",
+      rolsuper: false,
+      rolcreatedb: false,
+      rolcreaterole: false,
+      rolbypassrls: false,
+      rolreplication: false,
+      cross_connect: false,
+      memberships: 0,
+      schema_create: true,
+      db_create: true,
+      db_temp: true,
+    };
+
+    const clientMissingOtherDb: DbClientLike = {
+      query: vi.fn(async (sql: string, params?: unknown[]) => {
+        if (sql.includes("has_database_privilege(current_user, $1, 'CONNECT')") && params?.[0] === "davidatha_dev") {
+          throw Object.assign(new Error('database "davidatha_dev" does not exist'), { code: "3D000" });
+        }
+        if (sql.includes("false as cross_connect")) {
+          return { rows: [validIdentity] };
+        }
+        if (sql.includes("to_regclass")) return { rows: [{ present: false }] };
+        if (sql.includes("pg_tables")) return { rows: [] };
+        return { rows: [] };
+      }) as DbClientLike["query"],
+    };
+    await expect(runProductionPreflightChecks(clientMissingOtherDb, 10)).resolves.toBeUndefined();
+
+    const clientWrongDbAfter3D000: DbClientLike = {
+      query: vi.fn(async (sql: string) => {
+        if (sql.includes("has_database_privilege(current_user, $1, 'CONNECT')")) {
+          throw Object.assign(new Error('database "davidatha_dev" does not exist'), { code: "3D000" });
+        }
+        if (sql.includes("false as cross_connect")) {
+          return { rows: [{ ...validIdentity, db: "neondb" }] };
+        }
+        return { rows: [] };
+      }) as DbClientLike["query"],
+    };
+    await expect(runProductionPreflightChecks(clientWrongDbAfter3D000, 10)).rejects.toThrow(
+      "Database identity or privileges invalid",
+    );
+
+    const clientOtherError: DbClientLike = {
+      query: vi.fn(async () => {
+        throw Object.assign(new Error("permission denied"), { code: "42501" });
+      }) as DbClientLike["query"],
+    };
+    await expect(runProductionPreflightChecks(clientOtherError, 10)).rejects.toThrow("permission denied");
+  });
+
   it("passes preflight on empty verified target, applies idempotent grants, and verifies post-migration roles", async () => {
     const validIdentity = {
       db: "davidatha_prod",

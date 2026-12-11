@@ -120,11 +120,33 @@ export function validateProductionMigrationEnv(
   return { connectionString, entries, migrationHashes };
 }
 
+const databaseIdentityWithoutOtherDbQuery = databaseIdentityQuery.replace(
+  "has_database_privilege(current_user, $1, 'CONNECT') as cross_connect",
+  "false as cross_connect",
+);
+
+function isUndefinedDatabaseError(error: unknown): boolean {
+  return Boolean(
+    error &&
+      typeof error === "object" &&
+      "code" in error &&
+      (error as { code?: unknown }).code === "3D000",
+  );
+}
+
 export async function runProductionPreflightChecks(
   client: DbClientLike,
   expectedEntriesCount: number,
 ): Promise<void> {
-  const identity = await client.query(databaseIdentityQuery, ["davidatha_dev"]);
+  let identity: { rows: Record<string, unknown>[] };
+  try {
+    identity = await client.query(databaseIdentityQuery, ["davidatha_dev"]);
+  } catch (error) {
+    if (!isUndefinedDatabaseError(error)) {
+      throw error;
+    }
+    identity = await client.query(databaseIdentityWithoutOtherDbQuery);
+  }
   validateDatabaseIdentity(identity.rows[0] as never, "production", "migration");
 
   const ledgerCheck = await client.query<{ present: boolean }>(

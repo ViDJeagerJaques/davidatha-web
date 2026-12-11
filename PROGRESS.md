@@ -6,17 +6,17 @@ Checkpoint operasional lokal untuk handoff lintas sesi. Ikuti aturan [AGENTS.md]
 
 | Item | Status |
 |---|---|
-| Last updated | 11 Desember 2026 (Production migration runner `scripts/migrate-prod.mjs` & tests disiapkan; **migration BELUM dijalankan ke prod**) |
-| Active phase | Phase 09 — Deployment & Release Readiness (Production migration tooling **Ready for Review**) |
-| Active batch | Phase 09 — **Release Readiness P0** (`PR #30` merged pada `8d358e0`; Draft PR `prod-migration-runner` dibuka; migration produksi **BELUM dieksekusi**). |
-| Last completed task | TASK-029 (`63f7411`), PR Pra-Rilis Kode (`ad7dd5b`), & Isolasi Resource Produksi (`PR #30` merged pada `8d358e0`) |
-| Next task | Pemilik mereview & merge Draft PR `codex-independent/prod-migration-runner`, lalu menjalankan `node scripts/migrate-prod.mjs` dari terminal pemilik ke `davidatha_prod` sebelum deployment. |
-| Main SHA | `8d358e0` |
-| Active branch | `codex-independent/prod-migration-runner` |
-| Active PR | Draft PR `codex-independent/prod-migration-runner` menuju `main` (siap untuk review, belum untuk merge). |
-| Last merged PR | [PR #30](https://github.com/ViDJeagerJaques/davidatha-web/pull/30), squash merge pada `8d358e0` (isolasi resource produksi) |
-| CI status | Main CI #86 pada `8d358e0`, `success`. |
-| Working tree | Branch `codex-independent/pre-release-code-gates` bersih dari perubahan tak terkait. |
+| Last updated | 11 Desember 2026 (Perbaikan preflight `SQLSTATE 3D000` pada `prod-migration.ts` disiapkan; **migration BELUM dijalankan ke prod**) |
+| Active phase | Phase 09 — Deployment & Release Readiness (Fix preflight migration **Ready for Review**) |
+| Active batch | Phase 09 — **Release Readiness P0** (`PR #31` merged pada `e8abf4f`; Draft PR `fix-prod-preflight-cross-connect` dibuka; migration produksi **BELUM dieksekusi**). |
+| Last completed task | TASK-029 (`63f7411`), PR Pra-Rilis (`ad7dd5b`), Isolasi Resource (`8d358e0`), & Runner Migration (`PR #31` merged pada `e8abf4f`) |
+| Next task | Pemilik mereview & merge Draft PR `codex-independent/fix-prod-preflight-cross-connect`, lalu menjalankan `node scripts/migrate-prod.mjs` dari terminal pemilik ke `davidatha_prod`. |
+| Main SHA | `e8abf4f` |
+| Active branch | `codex-independent/fix-prod-preflight-cross-connect` |
+| Active PR | Draft PR `codex-independent/fix-prod-preflight-cross-connect` menuju `main` (siap untuk review, belum untuk merge). |
+| Last merged PR | [PR #31](https://github.com/ViDJeagerJaques/davidatha-web/pull/31), squash merge pada `e8abf4f` (production migration runner) |
+| CI status | Main CI #88 pada `e8abf4f`, `success`. |
+| Working tree | Branch `codex-independent/fix-prod-preflight-cross-connect` bersih dari perubahan tak terkait. |
 | Progress keseluruhan | 33 dari 63 task, **52,4%** |
 | Progress P0 | 33 dari 33 task, **100,0%** |
 
@@ -84,7 +84,7 @@ Jumlah task dan status batch mengikuti [MASTER_ROADMAP.md lokal](docs/developmen
 
 ## Next action
 
-1. Menunggu review & merge pemilik atas Draft PR `codex-independent/prod-migration-runner` ([laporan migration tooling](docs/development/reports/BATCH-09_prod_migration.md)) beserta hasil Foundation CI.
+1. Menunggu review & merge pemilik atas Draft PR `codex-independent/fix-prod-preflight-cross-connect` ([laporan perbaikan preflight](docs/development/reports/BATCH-09_prod_migration_fix_preflight.md)) beserta hasil Foundation CI.
 2. Setelah merge, pemilik menjalankan `node scripts/migrate-prod.mjs` dari terminal pemilik terhadap Neon `davidatha_prod` (saat ini **BELUM dieksekusi**).
 3. Jangan mengubah DNS, jangan deploy ke produksi, dan jangan memulai Phase 10 / P1 sebelum langkah migration & persetujuan pemilik selesai.
 
