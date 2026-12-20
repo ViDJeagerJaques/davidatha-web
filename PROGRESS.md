@@ -6,17 +6,17 @@ Checkpoint operasional lokal untuk handoff lintas sesi. Ikuti aturan [AGENTS.md]
 
 | Item | Status |
 |---|---|
-| Last updated | 20 Desember 2026 (perbaikan `connectDatabase()` `SQLSTATE 3D000` disiapkan; **LOGIN PRODUCTION BELUM DIPERBAIKI**) |
-| Active phase | Phase 09 — Deployment & Release Readiness (perbaikan koneksi runtime **Ready for Review**) |
-| Active batch | Phase 09 — **Release Readiness P0** (`PR #33` merged pada `e6f1c31`; Draft PR `fix-runtime-connection-3d000` dibuka; **LOGIN BELUM DIPERBAIKI**). |
-| Last completed task | TASK-029 (`63f7411`), Pra-Rilis (`ad7dd5b`), Isolasi (`8d358e0`), Migration Runner (`e8abf4f`), Fix Preflight (`ca3e47a`), & Production Auth Operator (`e6f1c31`) |
-| Next task | Pemilik mereview & merge Draft PR `codex-independent/fix-runtime-connection-3d000`, menyetujui deployment production, lalu mencoba login admin. |
-| Main SHA | `e6f1c31` |
-| Active branch | `codex-independent/fix-runtime-connection-3d000` |
-| Active PR | Draft PR `codex-independent/fix-runtime-connection-3d000` menuju `main` (siap untuk review, belum untuk merge). |
-| Last merged PR | [PR #33](https://github.com/ViDJeagerJaques/davidatha-web/pull/33), squash merge pada `e6f1c31` (production auth operator) |
-| CI status | Hasil CI PR ini belum ada saat checkpoint ditulis; cek tab Checks pada PR di GitHub. Gate lokal: lihat [laporan perbaikan runtime](docs/development/reports/BATCH-09_runtime_connection_3d000_fix.md). |
-| Working tree | Branch `codex-independent/fix-runtime-connection-3d000` bersih dari perubahan tak terkait. |
+| Last updated | 21 Desember 2026 (prototype homepage Batch 10 di `/prototype` disiapkan; **prototype, belum diterapkan ke website utama**) |
+| Active phase | Batch 10 — Prototype Homepage (Draft PR **Ready for Review**) |
+| Active batch | Batch 10 — Prototype Homepage (`PR #34` merged pada `70fbe53`; Draft PR `batch-10-homepage-prototype` dibuka). |
+| Last completed task | TASK-029 (`63f7411`), Pra-Rilis (`ad7dd5b`), Isolasi (`8d358e0`), Migration Runner (`e8abf4f`), Fix Preflight (`ca3e47a`), Production Auth Operator (`e6f1c31`), & Fix Koneksi Runtime (`70fbe53`) |
+| Next task | Pemilik menilai `/prototype` dan mereview Draft PR `codex-independent/batch-10-homepage-prototype`, lalu memutuskan tipografi, motion, dan navbar untuk website utama. |
+| Main SHA | `70fbe53` |
+| Active branch | `codex-independent/batch-10-homepage-prototype` |
+| Active PR | Draft PR `codex-independent/batch-10-homepage-prototype` menuju `main` (siap untuk review, belum untuk merge). |
+| Last merged PR | [PR #34](https://github.com/ViDJeagerJaques/davidatha-web/pull/34), squash merge pada `70fbe53` (fix koneksi runtime `SQLSTATE 3D000`). Login production setelah deployment belum dikonfirmasi di checkpoint ini. |
+| CI status | Hasil CI PR ini belum ada saat checkpoint ditulis; cek tab Checks pada PR di GitHub. Gate lokal: lihat [laporan prototype](docs/development/reports/BATCH-10_homepage_prototype.md). |
+| Working tree | Branch `codex-independent/batch-10-homepage-prototype` bersih dari perubahan tak terkait. |
 | Progress keseluruhan | 33 dari 63 task, **52,4%** |
 | Progress P0 | 33 dari 33 task, **100,0%** |
 
@@ -36,13 +36,13 @@ Jumlah task dan status batch mengikuti [MASTER_ROADMAP.md lokal](docs/developmen
 
 | Item | Checkpoint |
 |---|---|
-| Objective | Perbaikan login admin production `503 AUTH_UNAVAILABLE`: `connectDatabase()` gagal `SQLSTATE 3D000` karena database pembanding `davidatha_test` tidak ada di host Neon production (bug sejenis `PR #32`, di jalur runtime). |
-| Scope | `src/db/connection.ts` (fallback `3D000` saja pada identity query), `tests/unit/runtime-connection.test.ts` (12 test), dan laporan Batch 09. Validasi identitas, cek grants, auth, schema, API, dan migration tidak diubah. |
-| Implementation status | **Ready for Review** pada Draft PR `codex-independent/fix-runtime-connection-3d000`. **LOGIN BELUM DIPERBAIKI** sampai merge, deployment production, dan percobaan login pemilik. |
-| File relevan | `src/db/connection.ts`, `src/lib/server/environment.ts`, `tests/unit/runtime-connection.test.ts`, `docs/development/reports/BATCH-09_runtime_connection_3d000_fix.md`. |
-| Pekerjaan tersisa | Merge pemilik; deployment production (persetujuan terpisah); verifikasi prasyarat environment Vercel Production (`APP_ENV`, `PRODUCTION_ISOLATION_VERIFIED`, `DATABASE_RUNTIME_URL`, `BETTER_AUTH_*`); percobaan login pemilik. Status bootstrap admin produksi (`scripts/auth-operator-prod.mjs`) tidak diperbarui di checkpoint ini. |
-| Pengujian terakhir | `lint`, `typecheck`, `test` (85/85 pada 21 file), `test:integration` (19 lulus, 2 skipped), `runtime-disposable` dengan syarat CI (2/2), `build`, `git diff --check` lulus. `test:e2e` lulus `23/23` pada dua run stabil dan gagal pada dua run karena flake lokal yang juga direproduksi pada `main` tanpa perubahan (rincian di laporan). |
-| Pengujian belum dijalankan | Percobaan login production (menunggu merge dan deployment); drill media R2 nyata `davidatha-dev` (gate `TASK-028`), verifikasi checklist ruang Google Drive `>= 7 GB` & key offline pemilik. |
+| Objective | Prototype homepage interaktif di route sandbox `/prototype` untuk menilai scrolling, cursor, transisi, navbar, background, tipografi, dan motion sebelum diterapkan ke website utama. |
+| Scope | `src/app/prototype/**` (font, navbar fixed top, background, hero, lima section, motion, cursor), `tests/e2e/prototype.spec.ts`, dependency `motion`, `gsap`, `lenis`, `lucide-react`, dan laporan Batch 10. Route utama, CMS, auth, database, environment, dan `distribution_hold` tidak diubah. |
+| Implementation status | **Ready for Review** pada Draft PR `codex-independent/batch-10-homepage-prototype`. Prototype; belum diterapkan ke website utama. |
+| File relevan | `src/app/prototype/page.tsx`, `src/app/prototype/_components/*`, `src/app/prototype/prototype.module.css`, `tests/e2e/prototype.spec.ts`, `docs/development/reports/BATCH-10_homepage_prototype.md`. |
+| Pekerjaan tersisa | Review pemilik; keputusan tentang tipografi (DS-06), motion (DS-11 dan DESIGN_SYSTEM §9), navbar (DS-07), dan pencatatan dependency di TECH_STACK; isi teks masih contoh. |
+| Pengujian terakhir | `lint`, `typecheck`, `test` (85/85 pada 21 file), `test:integration` (19 lulus, 2 skipped), `test:e2e` (32/32 dengan 6 worker, termasuk 9 test prototype), `build`, `git diff --check` lulus. |
+| Pengujian belum dijalankan | Screen reader sungguhan, forced colors, zoom 200%, Safari/Firefox, perangkat sentuh fisik, dan Lighthouse/CLS pada prototype; percobaan login production; drill media R2 nyata `davidatha-dev` (gate `TASK-028`), verifikasi checklist ruang Google Drive `>= 7 GB` & key offline pemilik. |
 
 ## Approved decisions
 
@@ -84,9 +84,10 @@ Jumlah task dan status batch mengikuti [MASTER_ROADMAP.md lokal](docs/developmen
 
 ## Next action
 
-1. Menunggu review & merge pemilik atas Draft PR `codex-independent/fix-runtime-connection-3d000` ([laporan perbaikan koneksi runtime](docs/development/reports/BATCH-09_runtime_connection_3d000_fix.md)) beserta hasil Foundation CI.
-2. Setelah merge, pemilik menyetujui deployment production, memastikan prasyarat environment Vercel Production (`APP_ENV=production`, `PRODUCTION_ISOLATION_VERIFIED=true`, `DATABASE_RUNTIME_URL` role `davidatha_prod_runtime` ke `davidatha_prod` di host Neon dengan `sslmode=require`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`), lalu mencoba login admin (**LOGIN BELUM DIPERBAIKI sampai langkah ini berhasil**).
-3. Jangan mengubah DNS, jangan deploy ke produksi, dan jangan memulai Phase 10 / P1 sebelum langkah & persetujuan pemilik selesai.
+1. Menunggu review pemilik atas Draft PR `codex-independent/batch-10-homepage-prototype` ([laporan prototype](docs/development/reports/BATCH-10_homepage_prototype.md)) beserta hasil Foundation CI, dan umpan balik setelah mencoba `/prototype`.
+2. Setelah umpan balik, pemutus keputusan: tipografi (DS-06), motion (DS-11 dan DESIGN_SYSTEM §9), navbar (DS-07), serta pencatatan `motion`, `gsap`, dan `lenis` di TECH_STACK. Perbaikan ronde berikutnya menjadi commit baru pada branch dan PR yang sama.
+3. Login production mengikuti PR #34: deployment production memerlukan persetujuan terpisah, lalu pemilik mencoba login dengan prasyarat environment Vercel Production yang terpenuhi.
+4. Jangan mengubah DNS, jangan deploy ke produksi, dan jangan memulai Phase 10 / P1 sebelum langkah & persetujuan pemilik selesai.
 
 Pada handoff dengan working tree berbeda, periksa perubahan yang belum dikomit dan status PR/CI sebelum menentukan task aktif. Gunakan branch serta SHA aktual sebagai dasar pembaruan snapshot.
 
