@@ -6,17 +6,17 @@ Checkpoint operasional lokal untuk handoff lintas sesi. Ikuti aturan [AGENTS.md]
 
 | Item | Status |
 |---|---|
-| Last updated | 11 Desember 2026 (Script operator admin produksi `scripts/auth-operator-prod.mjs` & tests disiapkan; **ADMIN BELUM dibuat**) |
-| Active phase | Phase 09 — Deployment & Release Readiness (Production auth operator **Ready for Review**) |
-| Active batch | Phase 09 — **Release Readiness P0** (`PR #32` merged pada `ca3e47a`; Draft PR `prod-auth-operator` dibuka; **ADMIN BELUM dibuat**). |
-| Last completed task | TASK-029 (`63f7411`), Pra-Rilis (`ad7dd5b`), Isolasi (`8d358e0`), Migration Runner (`e8abf4f`), & Fix Preflight (`PR #32` merged pada `ca3e47a`) |
-| Next task | Pemilik mereview & merge Draft PR `codex-independent/prod-auth-operator`, lalu mengeksekusi bootstrap admin produksi dari terminalnya sendiri. |
-| Main SHA | `ca3e47a` |
-| Active branch | `codex-independent/prod-auth-operator` |
-| Active PR | Draft PR `codex-independent/prod-auth-operator` menuju `main` (siap untuk review, belum untuk merge). |
-| Last merged PR | [PR #32](https://github.com/ViDJeagerJaques/davidatha-web/pull/32), squash merge pada `ca3e47a` (fix preflight `SQLSTATE 3D000`) |
-| CI status | Main pada `ca3e47a` (`PR #32` merged); cek gate lokal PR ini lulus. |
-| Working tree | Branch `codex-independent/prod-auth-operator` bersih dari perubahan tak terkait. |
+| Last updated | 20 Desember 2026 (perbaikan `connectDatabase()` `SQLSTATE 3D000` disiapkan; **LOGIN PRODUCTION BELUM DIPERBAIKI**) |
+| Active phase | Phase 09 — Deployment & Release Readiness (perbaikan koneksi runtime **Ready for Review**) |
+| Active batch | Phase 09 — **Release Readiness P0** (`PR #33` merged pada `e6f1c31`; Draft PR `fix-runtime-connection-3d000` dibuka; **LOGIN BELUM DIPERBAIKI**). |
+| Last completed task | TASK-029 (`63f7411`), Pra-Rilis (`ad7dd5b`), Isolasi (`8d358e0`), Migration Runner (`e8abf4f`), Fix Preflight (`ca3e47a`), & Production Auth Operator (`e6f1c31`) |
+| Next task | Pemilik mereview & merge Draft PR `codex-independent/fix-runtime-connection-3d000`, menyetujui deployment production, lalu mencoba login admin. |
+| Main SHA | `e6f1c31` |
+| Active branch | `codex-independent/fix-runtime-connection-3d000` |
+| Active PR | Draft PR `codex-independent/fix-runtime-connection-3d000` menuju `main` (siap untuk review, belum untuk merge). |
+| Last merged PR | [PR #33](https://github.com/ViDJeagerJaques/davidatha-web/pull/33), squash merge pada `e6f1c31` (production auth operator) |
+| CI status | Hasil CI PR ini belum ada saat checkpoint ditulis; cek tab Checks pada PR di GitHub. Gate lokal: lihat [laporan perbaikan runtime](docs/development/reports/BATCH-09_runtime_connection_3d000_fix.md). |
+| Working tree | Branch `codex-independent/fix-runtime-connection-3d000` bersih dari perubahan tak terkait. |
 | Progress keseluruhan | 33 dari 63 task, **52,4%** |
 | Progress P0 | 33 dari 33 task, **100,0%** |
 
@@ -36,13 +36,13 @@ Jumlah task dan status batch mengikuti [MASTER_ROADMAP.md lokal](docs/developmen
 
 | Item | Checkpoint |
 |---|---|
-| Objective | Penutupan Batch 09 — Backup & Disaster Recovery (`TASK-026`, `TASK-027` Completed). |
-| Scope | Kebijakan `BACKUP_RESTORE.md` (`TASK-026`), `backup-crypto.ts`, `backup-service.ts`, `admin-backup-http.ts`, `/admin/backup`, `scripts/backup-operator.mjs`, serta laporan konsolidasi Batch 09. |
-| Implementation status | **Completed** (`PR #22` merged `a262ed6`; `PR #23` merged `25c1211`; CI `main` `#69` / `48478161898` `success`). |
-| File relevan | `docs/development/BACKUP_RESTORE.md`, `src/lib/server/backup-crypto.ts`, `src/lib/server/backup-service.ts`, `src/lib/server/admin-backup-http.ts`, `scripts/backup-operator.mjs`, `src/app/admin/backup/page.tsx`. |
-| Pekerjaan tersisa | Memulai Phase 08 (`TASK-028` Regresi P0 & release security gates) setelah persetujuan pemilik; residual checklist pemilik `TASK-026` dan drill R2 nyata (`TASK-028`) tetap terbuka. |
-| Pengujian terakhir | `lint`, `typecheck`, `test` (51/51), `test:integration` (17/17 aktif; `runtime-disposable.test.ts` 2 skipped), `playwright` (20/20), `build`, `peers check`, `git diff --check`, [PR #23 CI #68](https://github.com/ViDJeagerJaques/davidatha-web/actions/runs/48476283196), [Main CI #69](https://github.com/ViDJeagerJaques/davidatha-web/actions/runs/48478161898). |
-| Pengujian belum dijalankan | Drill media R2 nyata `davidatha-dev` (gate `TASK-028`), verifikasi checklist ruang Google Drive `>= 7 GB` & key offline pemilik. |
+| Objective | Perbaikan login admin production `503 AUTH_UNAVAILABLE`: `connectDatabase()` gagal `SQLSTATE 3D000` karena database pembanding `davidatha_test` tidak ada di host Neon production (bug sejenis `PR #32`, di jalur runtime). |
+| Scope | `src/db/connection.ts` (fallback `3D000` saja pada identity query), `tests/unit/runtime-connection.test.ts` (12 test), dan laporan Batch 09. Validasi identitas, cek grants, auth, schema, API, dan migration tidak diubah. |
+| Implementation status | **Ready for Review** pada Draft PR `codex-independent/fix-runtime-connection-3d000`. **LOGIN BELUM DIPERBAIKI** sampai merge, deployment production, dan percobaan login pemilik. |
+| File relevan | `src/db/connection.ts`, `src/lib/server/environment.ts`, `tests/unit/runtime-connection.test.ts`, `docs/development/reports/BATCH-09_runtime_connection_3d000_fix.md`. |
+| Pekerjaan tersisa | Merge pemilik; deployment production (persetujuan terpisah); verifikasi prasyarat environment Vercel Production (`APP_ENV`, `PRODUCTION_ISOLATION_VERIFIED`, `DATABASE_RUNTIME_URL`, `BETTER_AUTH_*`); percobaan login pemilik. Status bootstrap admin produksi (`scripts/auth-operator-prod.mjs`) tidak diperbarui di checkpoint ini. |
+| Pengujian terakhir | `lint`, `typecheck`, `test` (85/85 pada 21 file), `test:integration` (19 lulus, 2 skipped), `runtime-disposable` dengan syarat CI (2/2), `build`, `git diff --check` lulus. `test:e2e` lulus `23/23` pada dua run stabil dan gagal pada dua run karena flake lokal yang juga direproduksi pada `main` tanpa perubahan (rincian di laporan). |
+| Pengujian belum dijalankan | Percobaan login production (menunggu merge dan deployment); drill media R2 nyata `davidatha-dev` (gate `TASK-028`), verifikasi checklist ruang Google Drive `>= 7 GB` & key offline pemilik. |
 
 ## Approved decisions
 
@@ -84,8 +84,8 @@ Jumlah task dan status batch mengikuti [MASTER_ROADMAP.md lokal](docs/developmen
 
 ## Next action
 
-1. Menunggu review & merge pemilik atas Draft PR `codex-independent/prod-auth-operator` ([laporan auth operator](docs/development/reports/BATCH-09_prod_auth_operator.md)) beserta hasil Foundation CI.
-2. Setelah merge, pemilik menerapkan grant `website_settings` untuk `davidatha_prod_operator` dan menjalankan `node scripts/auth-operator-prod.mjs` dari terminalnya (**ADMIN BELUM dibuat**).
+1. Menunggu review & merge pemilik atas Draft PR `codex-independent/fix-runtime-connection-3d000` ([laporan perbaikan koneksi runtime](docs/development/reports/BATCH-09_runtime_connection_3d000_fix.md)) beserta hasil Foundation CI.
+2. Setelah merge, pemilik menyetujui deployment production, memastikan prasyarat environment Vercel Production (`APP_ENV=production`, `PRODUCTION_ISOLATION_VERIFIED=true`, `DATABASE_RUNTIME_URL` role `davidatha_prod_runtime` ke `davidatha_prod` di host Neon dengan `sslmode=require`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`), lalu mencoba login admin (**LOGIN BELUM DIPERBAIKI sampai langkah ini berhasil**).
 3. Jangan mengubah DNS, jangan deploy ke produksi, dan jangan memulai Phase 10 / P1 sebelum langkah & persetujuan pemilik selesai.
 
 Pada handoff dengan working tree berbeda, periksa perubahan yang belum dikomit dan status PR/CI sebelum menentukan task aktif. Gunakan branch serta SHA aktual sebagai dasar pembaruan snapshot.
