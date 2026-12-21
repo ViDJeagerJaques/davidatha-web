@@ -195,6 +195,7 @@
   z-index: 0;
   overflow: hidden;
   pointer-events: none;
+  font-family: var(--font-proto-display), var(--font-proto-sans), system-ui, sans-serif;
 }
 
 .gridLayer {
@@ -347,8 +348,9 @@
   user-select: none;
 }
 
-.portraitDrift {
-  will-change: transform;
+.portraitAnchor {
+  width: clamp(11.5rem, 22vw, 18.5rem);
+  aspect-ratio: 1 / 1;
 }
 
 .portraitArea {
@@ -410,7 +412,7 @@
     justify-content: flex-end;
   }
 
-  .portraitArea {
+  .portraitAnchor {
     width: clamp(9rem, 42vw, 13rem);
     aspect-ratio: 1 / 1;
   }

@@ -15,6 +15,7 @@ import {
 import { currentTheme, serverTheme, setTheme, subscribeTheme } from "@/app/theme-preference";
 import { MonogramMark } from "@/components/shell/MonogramMark";
 import { PUBLIC_NAV_GROUPS, isNavItemActive, type NavGroup } from "@/lib/navigation";
+import { StudioControlsTrigger } from "./studio-controls";
 import layout from "../prototype.module.css";
 import styles from "./navbar.module.css";
 
@@ -288,6 +289,7 @@ export function Navbar({ menu, hidden = false }: { menu: MobileMenuController; h
         </nav>
         <div className={styles.controls}>
           <ThemeToggle />
+          <StudioControlsTrigger buttonClassName={styles.iconButton} />
           <button
             id={menuTriggerId}
             type="button"

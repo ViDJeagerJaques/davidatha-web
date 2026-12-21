@@ -13,6 +13,7 @@ import {
 } from "react";
 import { CommandPalette } from "./command-palette";
 import { Navbar, MobileMenuOverlay, useMobileMenu } from "./navbar";
+import { StudioControlsProvider } from "./studio-controls";
 import { FINE_POINTER_QUERY, REDUCED_MOTION_QUERY, useMediaQuery } from "./use-media-query";
 import styles from "../prototype.module.css";
 
@@ -86,37 +87,39 @@ export function PrototypeShell({ className = "", footer, children }: PrototypeSh
   }, [paletteOpen, openPalette, closePalette]);
 
   return (
-    <CommandPaletteContext.Provider value={{ open: paletteOpen, openPalette, triggerRef }}>
-      <div ref={rootRef} className={`${styles.scope} ${styles.root} ${className}`}>
-        <a
-          href="#prototype-main"
-          className={styles.skipLink}
-          inert={overlayOpen}
-          aria-hidden={overlayOpen || undefined}
-        >
-          Lewati ke konten utama
-        </a>
-        <Navbar menu={menu} hidden={paletteOpen} />
-        <main
-          id="prototype-main"
-          tabIndex={-1}
-          className={styles.content}
-          inert={overlayOpen}
-          aria-hidden={overlayOpen || undefined}
-        >
-          {children}
-        </main>
-        <div
-          className={styles.content}
-          inert={overlayOpen}
-          aria-hidden={overlayOpen || undefined}
-        >
-          {footer}
+    <StudioControlsProvider>
+      <CommandPaletteContext.Provider value={{ open: paletteOpen, openPalette, triggerRef }}>
+        <div ref={rootRef} className={`${styles.scope} ${styles.root} ${className}`}>
+          <a
+            href="#prototype-main"
+            className={styles.skipLink}
+            inert={overlayOpen}
+            aria-hidden={overlayOpen || undefined}
+          >
+            Lewati ke konten utama
+          </a>
+          <Navbar menu={menu} hidden={paletteOpen} />
+          <main
+            id="prototype-main"
+            tabIndex={-1}
+            className={styles.content}
+            inert={overlayOpen}
+            aria-hidden={overlayOpen || undefined}
+          >
+            {children}
+          </main>
+          <div
+            className={styles.content}
+            inert={overlayOpen}
+            aria-hidden={overlayOpen || undefined}
+          >
+            {footer}
+          </div>
+          {enableMotion ? <LazyMotionEnhancements rootRef={rootRef} paused={overlayOpen} /> : null}
+          <MobileMenuOverlay menu={menu} />
+          <CommandPalette open={paletteOpen} onClose={closePalette} reducedMotion={reducedMotion} />
         </div>
-        {enableMotion ? <LazyMotionEnhancements rootRef={rootRef} paused={overlayOpen} /> : null}
-        <MobileMenuOverlay menu={menu} />
-        <CommandPalette open={paletteOpen} onClose={closePalette} reducedMotion={reducedMotion} />
-      </div>
-    </CommandPaletteContext.Provider>
+      </CommandPaletteContext.Provider>
+    </StudioControlsProvider>
   );
 }

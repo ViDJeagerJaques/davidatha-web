@@ -346,15 +346,13 @@ test.describe("Batch 10 homepage prototype at /prototype", () => {
     await expect(page.locator("html")).toHaveClass(/lenis/);
     await expect(page.locator("[data-cursor-ring]")).toHaveCount(1);
 
-    const portraitCanvas = page.locator("[data-portrait-canvas]");
-    const portraitSize = await portraitCanvas.evaluate((el) => ({
+    const canvas = page.locator("[data-halftone-canvas]");
+    const canvasSize = await canvas.evaluate((el) => ({
       width: (el as HTMLCanvasElement).width,
       height: (el as HTMLCanvasElement).height,
     }));
-    expect(portraitSize.width).toBeGreaterThan(0);
-    expect(portraitSize.height).toBeGreaterThan(0);
-
-    const canvas = page.locator("[data-halftone-canvas]");
+    expect(canvasSize.width).toBeGreaterThan(0);
+    expect(canvasSize.height).toBeGreaterThan(0);
     const beforeFrame = await canvas.evaluate((el) =>
       (el as HTMLCanvasElement).toDataURL("image/png"),
     );
@@ -378,5 +376,86 @@ test.describe("Batch 10 homepage prototype at /prototype", () => {
     });
     await expect(halftoneLayer).toHaveAttribute("data-animating", "true");
     expect(errors).toEqual([]);
+  });
+
+  test("Studio Controls popover opens from Monitor icon next to theme toggle, updates canvas, pauses/plays, uploads/resets local photo, and avoids overflow on 320px/390px", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(PROTOTYPE);
+
+    const banner = page.getByRole("banner");
+    const themeBtn = banner.getByRole("button", { name: /^Ganti ke mode/ });
+    const monitorBtn = banner.getByRole("button", { name: "Studio Controls" });
+    await expect(themeBtn).toBeVisible();
+    await expect(monitorBtn).toBeVisible();
+
+    const themeBox = await themeBtn.boundingBox();
+    const monitorBox = await monitorBtn.boundingBox();
+    expect(themeBox).not.toBeNull();
+    expect(monitorBox).not.toBeNull();
+    if (themeBox && monitorBox) {
+      expect(monitorBox.x).toBeGreaterThan(themeBox.x);
+    }
+
+    await monitorBtn.click();
+    const popover = page.getByRole("region", { name: "Studio Controls" });
+    await expect(popover).toBeVisible();
+    await expect(popover.getByText("Halftone Portrait & Wave")).toBeVisible();
+    await expect(popover.getByText(/Siluet DA/)).toBeVisible();
+
+    const canvas = page.locator("[data-halftone-canvas]");
+    const layer = page.locator("[data-halftone-layer]");
+
+    await popover.getByRole("button", { name: "Pause" }).click();
+    await expect(layer).toHaveAttribute("data-animating", "false");
+    const pausedFrame = await canvas.evaluate((el) =>
+      (el as HTMLCanvasElement).toDataURL("image/png"),
+    );
+
+    await popover.getByLabel("Diamond Grid").uncheck();
+    await popover.getByLabel("Tampilkan Dust Particles").uncheck();
+    await popover.getByLabel("Intensitas Glow").fill("0");
+    await popover.getByLabel("Jarak Titik Foto").fill("10");
+    const modifiedFrame = await canvas.evaluate((el) =>
+      (el as HTMLCanvasElement).toDataURL("image/png"),
+    );
+    expect(modifiedFrame).not.toBe(pausedFrame);
+
+    const tinyPng = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAEklEQVR42mP8z8BQz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC",
+      "base64",
+    );
+    await popover.locator('input[type="file"]').setInputFiles({
+      name: "test-portrait.png",
+      mimeType: "image/png",
+      buffer: tinyPng,
+    });
+    await expect(popover.getByText(/Foto: test-portrait\.png/)).toBeVisible();
+
+    await popover.getByRole("button", { name: "Reset ke Siluet" }).click();
+    await expect(popover.getByText(/Siluet DA/)).toBeVisible();
+
+    await popover.getByRole("button", { name: "Play" }).click();
+    await expect(layer).toHaveAttribute("data-animating", "true");
+
+    await page.keyboard.press("Escape");
+    await expect(popover).toHaveCount(0);
+    await expect(monitorBtn).toBeFocused();
+
+    await monitorBtn.click();
+    await expect(popover).toBeVisible();
+    await page.mouse.click(20, 400);
+    await expect(popover).toHaveCount(0);
+
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await monitorBtn.click();
+      await expect(popover).toBeVisible();
+      expect(await horizontalOverflow(page), `popover overflow ${width}px`).toBe(false);
+      await page.keyboard.press("Escape");
+      await expect(popover).toHaveCount(0);
+    }
   });
 });
