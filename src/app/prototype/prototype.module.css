@@ -1,16 +1,16 @@
 .scope {
   --proto-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --proto-grid-line: light-dark(
-    color-mix(in srgb, var(--pde-primary) 3.5%, transparent),
-    color-mix(in srgb, var(--pde-primary) 7%, transparent)
+    color-mix(in srgb, var(--pde-primary) 13%, transparent),
+    color-mix(in srgb, var(--pde-primary) 18%, transparent)
   );
   --proto-glow: light-dark(
-    color-mix(in srgb, var(--pde-primary) 4%, transparent),
-    color-mix(in srgb, var(--pde-primary) 16%, transparent)
+    color-mix(in srgb, var(--pde-primary) 5%, transparent),
+    color-mix(in srgb, var(--pde-primary) 14%, transparent)
   );
   --proto-halftone-dot: light-dark(
-    color-mix(in srgb, var(--pde-primary) 52%, transparent),
-    color-mix(in srgb, var(--pde-link) 56%, transparent)
+    color-mix(in srgb, var(--pde-primary) 40%, transparent),
+    color-mix(in srgb, var(--pde-link) 44%, transparent)
   );
   --proto-portrait-edge: light-dark(
     color-mix(in srgb, var(--pde-primary) 26%, transparent),
@@ -201,11 +201,18 @@
   position: absolute;
   inset: 0;
   background-image:
-    linear-gradient(to right, var(--proto-grid-line) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--proto-grid-line) 1px, transparent 1px);
-  background-size: 4.5rem 4.5rem;
-  -webkit-mask-image: radial-gradient(ellipse 88% 82% at 62% 52%, #000 18%, transparent 100%);
-  mask-image: radial-gradient(ellipse 88% 82% at 62% 52%, #000 18%, transparent 100%);
+    repeating-linear-gradient(
+      45deg,
+      var(--proto-grid-line) 0 1px,
+      transparent 1px 48px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      var(--proto-grid-line) 0 1px,
+      transparent 1px 48px
+    );
+  -webkit-mask-image: radial-gradient(ellipse 96% 92% at 50% 50%, #000 32%, transparent 100%);
+  mask-image: radial-gradient(ellipse 96% 92% at 50% 50%, #000 32%, transparent 100%);
 }
 
 .glowLayer {
@@ -221,11 +228,11 @@
 .halftoneFallback {
   position: absolute;
   inset: 0;
-  background-image: radial-gradient(var(--proto-halftone-dot) 2.2px, transparent 2.2px);
-  background-size: 16px 16px;
-  opacity: 0.56;
-  -webkit-mask-image: radial-gradient(ellipse 72% 76% at 78% 64%, #000 0%, rgba(0, 0, 0, 0.52) 48%, transparent 82%);
-  mask-image: radial-gradient(ellipse 72% 76% at 78% 64%, #000 0%, rgba(0, 0, 0, 0.52) 48%, transparent 82%);
+  background-image: radial-gradient(var(--proto-halftone-dot) 1.7px, transparent 1.7px);
+  background-size: 22px 22px;
+  opacity: 0.44;
+  -webkit-mask-image: linear-gradient(135deg, transparent 22%, rgba(0, 0, 0, 0.45) 56%, #000 100%);
+  mask-image: linear-gradient(135deg, transparent 22%, rgba(0, 0, 0, 0.45) 56%, #000 100%);
 }
 
 .halftoneCanvas {
@@ -348,7 +355,7 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: clamp(16rem, 34vw, 30rem);
+  width: clamp(13.5rem, 27vw, 23rem);
   aspect-ratio: 1 / 1;
   font-family: var(--font-proto-display), var(--font-proto-sans), system-ui, sans-serif;
 }
@@ -404,13 +411,13 @@
   }
 
   .portraitArea {
-    width: clamp(12rem, 58vw, 18rem);
+    width: clamp(10.5rem, 50vw, 15.5rem);
     aspect-ratio: 1 / 1;
   }
 
   .halftoneFallback {
-    -webkit-mask-image: radial-gradient(ellipse 84% 58% at 66% 78%, #000 0%, rgba(0, 0, 0, 0.42) 50%, transparent 84%);
-    mask-image: radial-gradient(ellipse 84% 58% at 66% 78%, #000 0%, rgba(0, 0, 0, 0.42) 50%, transparent 84%);
+    -webkit-mask-image: linear-gradient(165deg, transparent 28%, rgba(0, 0, 0, 0.45) 64%, #000 100%);
+    mask-image: linear-gradient(165deg, transparent 28%, rgba(0, 0, 0, 0.45) 64%, #000 100%);
   }
 }
 

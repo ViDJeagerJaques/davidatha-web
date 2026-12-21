@@ -54,7 +54,7 @@ function readBackgroundPalette(host: HTMLElement) {
       dark ? "--pde-link" : "--pde-primary",
       dark ? { r: 168, g: 187, b: 255 } : { r: 0, g: 51, b: 217 },
     ),
-    maxAlpha: dark ? 0.64 : 0.58,
+    maxAlpha: dark ? 0.54 : 0.48,
   };
 }
 
@@ -63,7 +63,7 @@ function readPortraitPalette(host: HTMLElement) {
   return {
     cobalt: readThemeColor(
       host,
-      dark ? "--pde-primary" : "--pde-primary",
+      "--pde-primary",
       dark ? { r: 114, g: 146, b: 255 } : { r: 0, g: 51, b: 217 },
     ),
     cream: readThemeColor(
@@ -92,7 +92,7 @@ export function HalftoneCanvas() {
     let width = 0;
     let height = 0;
     let dpr = 1;
-    let spacing = 16;
+    let spacing = 22;
     let palette = readBackgroundPalette(host);
     let pointerX = -9999;
     let pointerY = -9999;
@@ -102,76 +102,78 @@ export function HalftoneCanvas() {
     let targetStrength = 0;
     let scrollPhase = 0;
     let targetScroll = 0;
-    let breathPhase = 0;
+    let flowPhase = 0;
     let rafId = 0;
     let lastTime = 0;
     let hidden = document.hidden;
 
     const draw = (phase: number) => {
       context.clearRect(0, 0, width, height);
-      const cols = Math.ceil(width / spacing) + 1;
-      const rows = Math.ceil(height / spacing) + 1;
+      const isNarrow = width < 768;
+      const cols = Math.ceil(width / spacing) + 2;
+      const rows = Math.ceil(height / spacing) + 3;
       const startX = (width - (cols - 1) * spacing) / 2;
       const startY = (height - (rows - 1) * spacing) / 2;
-      const isNarrow = width < 768;
-      const centerX = isNarrow ? width * 0.66 : width * 0.78;
-      const centerY = isNarrow ? height * 0.78 : height * 0.64;
-      const spreadX = isNarrow ? width * 0.88 : width * 0.68;
-      const spreadY = isNarrow ? height * 0.56 : height * 0.78;
-      const radiusInfluence = Math.min(340, Math.max(180, width * 0.24));
+      const cursorRadius = Math.min(240, Math.max(140, width * 0.18));
+      const liftScale = isNarrow ? 16 : 26;
       const { r, g, b } = palette.dot;
 
       for (let row = 0; row < rows; row += 1) {
-        const y = startY + row * spacing;
-        const ny = (y - centerY) / spreadY;
-        const rowWave = Math.sin(row * 0.3 + phase * 0.9) * 0.38;
+        const baseY = startY + row * spacing;
+        const ny = baseY / Math.max(1, height);
 
         for (let col = 0; col < cols; col += 1) {
           const x = startX + col * spacing;
-          const nx = (x - centerX) / spreadX;
-          const fadeLeft = isNarrow
-            ? Math.max(0, Math.min(1, (y / Math.max(1, height) - 0.14) / 0.44))
-            : Math.max(0, Math.min(1, (x / Math.max(1, width) - 0.14) / 0.44));
+          const nx = x / Math.max(1, width);
 
-          if (fadeLeft <= 0.01) continue;
+          // Diagonal sweep mask: concentrated right & bottom, fades cleanly before left text.
+          const diagField = isNarrow
+            ? ny * 0.92 + nx * 0.34 - 0.36
+            : nx * 0.78 + ny * 0.62 - 0.42;
+          const regionMask = Math.max(0, Math.min(1, diagField / 0.56));
+          if (regionMask <= 0.01) continue;
 
-          const radial = Math.exp(-(nx * nx * 0.65 + ny * ny * 0.92));
-          const wave =
-            0.5 +
-            0.5 *
-              Math.sin(nx * 2.8 + ny * 1.6 + phase + rowWave) *
-              Math.cos(ny * 2.1 - nx * 0.9 + phase * 0.72);
+          // Flowing wave surface moving diagonally from bottom-center up toward top-right.
+          const primaryWave = Math.sin(nx * 6.2 - ny * 4.4 - phase * 1.15);
+          const secondaryWave = Math.sin(nx * 10.5 + ny * 3.1 - phase * 0.72) * 0.35;
+          const crossRipple = Math.cos(ny * 7.8 - nx * 2.2 - phase * 0.5) * 0.2;
+          const waveRaw = (primaryWave + secondaryWave + crossRipple) / 1.55;
+          const ridge = Math.max(0, Math.min(1, (waveRaw + 1) * 0.5));
 
-          let intensity = (radial * 0.54 + wave * 0.56 * radial) * fadeLeft;
-          if (intensity < 0.03) continue;
+          // Prominent diagonal crest sweeping from bottom-center toward upper-right.
+          const distToCrest = Math.abs(ny - (1.06 - nx * 0.86) - Math.sin(nx * 4.2 - phase * 0.6) * 0.055);
+          const crestBand = Math.exp(-(distToCrest * distToCrest) / (isNarrow ? 0.09 : 0.065));
 
-          let swell = 0;
+          let cursorLift = 0;
           if (interactive && pointerStrength > 0.01) {
             const dx = x - smoothX;
-            const dy = y - smoothY;
+            const dy = baseY - smoothY;
             const distSq = dx * dx + dy * dy;
-            const maxSq = radiusInfluence * radiusInfluence;
-            if (distSq < maxSq) {
-              const t = 1 - Math.sqrt(distSq) / radiusInfluence;
-              swell = t * t * (3 - 2 * t) * pointerStrength;
+            if (distSq < cursorRadius * cursorRadius) {
+              const t = 1 - Math.sqrt(distSq) / cursorRadius;
+              cursorLift = t * t * (3 - 2 * t) * pointerStrength;
             }
           }
 
-          intensity = Math.min(1, intensity + swell * 0.55);
-          const baseRadius = isNarrow ? 1.1 : 1.25;
-          const maxRadius = isNarrow ? 6.2 : 7.8;
+          const elevation = Math.min(1, ridge * 0.62 + crestBand * 0.52 + cursorLift * 0.26);
+          const visibility = regionMask * (0.28 + elevation * 0.72);
+          if (visibility < 0.04) continue;
+
+          const drawY = baseY - (elevation - 0.35) * liftScale * regionMask - cursorLift * 9;
+          const baseRadius = isNarrow ? 0.95 : 1.05;
+          const maxRadius = isNarrow ? 4.4 : 5.4;
           const dotRadius = Math.min(
             maxRadius,
-            baseRadius + intensity * (isNarrow ? 4.4 : 5.4) + swell * 2.8,
+            baseRadius + elevation * (isNarrow ? 2.9 : 3.7) * regionMask + cursorLift * 0.9,
           );
           const alpha = Math.min(
-            palette.maxAlpha + 0.2,
-            intensity * palette.maxAlpha + swell * 0.26,
+            palette.maxAlpha,
+            visibility * palette.maxAlpha * (0.45 + elevation * 0.55) + cursorLift * 0.1,
           );
 
           context.beginPath();
           context.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
-          context.arc(x, y, dotRadius, 0, Math.PI * 2);
+          context.arc(x, drawY, dotRadius, 0, Math.PI * 2);
           context.fill();
         }
       }
@@ -197,14 +199,14 @@ export function HalftoneCanvas() {
       const dt = lastTime ? Math.min(0.05, (now - lastTime) / 1000) : 0.016;
       lastTime = now;
 
-      breathPhase += dt * 0.85;
+      flowPhase += dt * 0.62;
       const factor = 1 - Math.exp(-8 * dt);
       smoothX += (pointerX - smoothX) * factor;
       smoothY += (pointerY - smoothY) * factor;
       pointerStrength += (targetStrength - pointerStrength) * (1 - Math.exp(-6 * dt));
       scrollPhase += (targetScroll - scrollPhase) * factor;
 
-      draw(breathPhase + scrollPhase);
+      draw(flowPhase + scrollPhase);
       rafId = window.requestAnimationFrame(tick);
     };
 
@@ -220,11 +222,11 @@ export function HalftoneCanvas() {
       width = Math.max(1, Math.round(rect.width));
       height = Math.max(1, Math.round(rect.height));
       dpr = Math.min(2, window.devicePixelRatio || 1);
-      spacing = width < 640 ? 14 : width < 1024 ? 15 : 16;
+      spacing = width < 640 ? 18 : width < 1024 ? 20 : 22;
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       context.setTransform(dpr, 0, 0, dpr, 0, 0);
-      draw(breathPhase + scrollPhase);
+      draw(flowPhase + scrollPhase);
     };
 
     const onPointerMove = (event: PointerEvent) => {
@@ -254,7 +256,7 @@ export function HalftoneCanvas() {
 
     const onScroll = () => {
       const heroHeight = Math.max(1, height);
-      targetScroll = Math.min(1.6, (window.scrollY / heroHeight) * 0.8);
+      targetScroll = Math.min(1.4, (window.scrollY / heroHeight) * 0.7);
     };
 
     const onVisibility = () => {
@@ -262,14 +264,14 @@ export function HalftoneCanvas() {
       if (hidden) {
         stopLoop();
       } else {
-        draw(breathPhase + scrollPhase);
+        draw(flowPhase + scrollPhase);
         startLoop();
       }
     };
 
     const observer = new MutationObserver(() => {
       palette = readBackgroundPalette(host);
-      draw(breathPhase + scrollPhase);
+      draw(flowPhase + scrollPhase);
     });
     observer.observe(document.documentElement, {
       attributes: true,
@@ -279,7 +281,7 @@ export function HalftoneCanvas() {
     const colorMedia = window.matchMedia("(prefers-color-scheme: dark)");
     const onSchemeChange = () => {
       palette = readBackgroundPalette(host);
-      draw(breathPhase + scrollPhase);
+      draw(flowPhase + scrollPhase);
     };
     colorMedia.addEventListener("change", onSchemeChange);
 
@@ -353,20 +355,20 @@ export function PortraitHalftone() {
     let sampled: Float32Array = new Float32Array(0);
     let cols = 0;
     let rows = 0;
-    let spacing = 9;
+    let spacing = 8;
     let pointerX = -9999;
     let pointerY = -9999;
     let smoothX = -9999;
     let smoothY = -9999;
     let pointerStrength = 0;
     let targetStrength = 0;
-    let breathPhase = 0;
+    let flowPhase = 0;
     let rafId = 0;
     let lastTime = 0;
     let hidden = document.hidden;
 
     const buildMask = () => {
-      spacing = width < 220 ? 5 : width < 300 ? 6 : 7;
+      spacing = width < 220 ? 6 : width < 300 ? 7 : 8;
       cols = Math.max(1, Math.floor(width / spacing));
       rows = Math.max(1, Math.floor(height / spacing));
       sampleCanvas.width = cols;
@@ -376,23 +378,23 @@ export function PortraitHalftone() {
       const arch = sampleCtx.createRadialGradient(
         cols * 0.5,
         rows * 0.44,
-        cols * 0.1,
+        cols * 0.08,
         cols * 0.5,
         rows * 0.5,
-        cols * 0.6,
+        cols * 0.56,
       );
-      arch.addColorStop(0, "rgba(255,255,255,0.62)");
-      arch.addColorStop(0.62, "rgba(255,255,255,0.34)");
+      arch.addColorStop(0, "rgba(255,255,255,0.46)");
+      arch.addColorStop(0.6, "rgba(255,255,255,0.2)");
       arch.addColorStop(1, "rgba(255,255,255,0)");
       sampleCtx.fillStyle = arch;
       sampleCtx.fillRect(0, 0, cols, rows);
 
-      sampleCtx.fillStyle = "rgba(255,255,255,1)";
+      sampleCtx.fillStyle = "rgba(255,255,255,0.98)";
       sampleCtx.textAlign = "center";
       sampleCtx.textBaseline = "middle";
       const displayFamily = getComputedStyle(host).fontFamily || "sans-serif";
-      sampleCtx.font = `700 ${Math.round(cols * 0.62)}px ${displayFamily}`;
-      sampleCtx.fillText("DA", cols * 0.5, rows * 0.46);
+      sampleCtx.font = `700 ${Math.round(cols * 0.6)}px ${displayFamily}`;
+      sampleCtx.fillText("DA", cols * 0.5, rows * 0.47);
 
       const image = sampleCtx.getImageData(0, 0, cols, rows).data;
       sampled = new Float32Array(cols * rows);
@@ -405,43 +407,43 @@ export function PortraitHalftone() {
       context.clearRect(0, 0, width, height);
       const offsetX = (width - (cols - 1) * spacing) / 2;
       const offsetY = (height - (rows - 1) * spacing) / 2;
-      const influence = Math.max(100, width * 0.44);
+      const influence = Math.max(85, width * 0.36);
 
       for (let row = 0; row < rows; row += 1) {
         const y = offsetY + row * spacing;
-        const bottomBlend = Math.max(0.32, Math.min(1, 1 - Math.max(0, row / rows - 0.74) / 0.26));
+        const bottomBlend = Math.max(0.28, Math.min(1, 1 - Math.max(0, row / rows - 0.72) / 0.28));
         for (let col = 0; col < cols; col += 1) {
           const base = sampled[row * cols + col];
-          if (base < 0.06) continue;
+          if (base < 0.08) continue;
 
           const x = offsetX + col * spacing;
-          const wave = 0.86 + 0.14 * Math.sin(col * 0.24 + row * 0.18 + phase);
-          let swell = 0;
+          const waveShift = Math.sin(col * 0.26 - row * 0.18 - phase) * 0.08;
+          let lift = 0;
           if (interactive && pointerStrength > 0.01) {
             const dx = x - smoothX;
             const dy = y - smoothY;
             const distSq = dx * dx + dy * dy;
             if (distSq < influence * influence) {
               const t = 1 - Math.sqrt(distSq) / influence;
-              swell = t * t * (3 - 2 * t) * pointerStrength;
+              lift = t * t * (3 - 2 * t) * pointerStrength;
             }
           }
 
-          const strength = Math.min(1, base * wave * bottomBlend + swell * 0.34);
+          const strength = Math.min(1, base * (0.94 + waveShift) * bottomBlend + lift * 0.18);
           const isHighlight = base > 0.72;
           const color = isHighlight
             ? palette.dark
               ? palette.cream
               : palette.cobalt
             : palette.cobalt;
-          const radius = Math.max(0.95, spacing * 0.5 * strength + swell * 1.4);
+          const radius = Math.max(0.85, spacing * 0.45 * strength + lift * 0.65);
           const alpha = isHighlight
-            ? Math.min(0.98, strength * (palette.dark ? 0.96 : 0.94))
-            : Math.min(0.76, strength * (palette.dark ? 0.68 : 0.62));
+            ? Math.min(0.92, strength * (palette.dark ? 0.88 : 0.86))
+            : Math.min(0.56, strength * (palette.dark ? 0.48 : 0.44));
 
           context.beginPath();
           context.fillStyle = `rgba(${color.r}, ${color.g}, ${color.b}, ${alpha.toFixed(3)})`;
-          context.arc(x, y, radius, 0, Math.PI * 2);
+          context.arc(x, y - lift * 3.5, radius, 0, Math.PI * 2);
           context.fill();
         }
       }
@@ -461,12 +463,12 @@ export function PortraitHalftone() {
       }
       const dt = lastTime ? Math.min(0.05, (now - lastTime) / 1000) : 0.016;
       lastTime = now;
-      breathPhase += dt * 0.55;
+      flowPhase += dt * 0.62;
       const factor = 1 - Math.exp(-8 * dt);
       smoothX += (pointerX - smoothX) * factor;
       smoothY += (pointerY - smoothY) * factor;
       pointerStrength += (targetStrength - pointerStrength) * (1 - Math.exp(-6 * dt));
-      draw(breathPhase);
+      draw(flowPhase);
       rafId = window.requestAnimationFrame(tick);
     };
 
@@ -485,7 +487,7 @@ export function PortraitHalftone() {
       canvas.height = Math.round(height * dpr);
       context.setTransform(dpr, 0, 0, dpr, 0, 0);
       buildMask();
-      draw(breathPhase);
+      draw(flowPhase);
     };
 
     const onMove = (event: PointerEvent) => {
@@ -517,14 +519,14 @@ export function PortraitHalftone() {
       hidden = document.hidden;
       if (hidden) stopLoop();
       else {
-        draw(breathPhase);
+        draw(flowPhase);
         startLoop();
       }
     };
 
     const observer = new MutationObserver(() => {
       palette = readPortraitPalette(host);
-      draw(breathPhase);
+      draw(flowPhase);
     });
     observer.observe(document.documentElement, {
       attributes: true,
@@ -537,7 +539,7 @@ export function PortraitHalftone() {
 
     document.fonts.ready.then(() => {
       buildMask();
-      draw(breathPhase);
+      draw(flowPhase);
     }).catch(() => undefined);
 
     if (interactive) {
