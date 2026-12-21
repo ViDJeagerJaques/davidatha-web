@@ -9,8 +9,8 @@
     color-mix(in srgb, var(--pde-primary) 16%, transparent)
   );
   --proto-halftone-dot: light-dark(
-    color-mix(in srgb, var(--pde-primary) 30%, transparent),
-    color-mix(in srgb, var(--pde-link) 34%, transparent)
+    color-mix(in srgb, var(--pde-primary) 52%, transparent),
+    color-mix(in srgb, var(--pde-link) 56%, transparent)
   );
   --proto-portrait-edge: light-dark(
     color-mix(in srgb, var(--pde-primary) 26%, transparent),
@@ -221,11 +221,11 @@
 .halftoneFallback {
   position: absolute;
   inset: 0;
-  background-image: radial-gradient(var(--proto-halftone-dot) 1.6px, transparent 1.6px);
-  background-size: 22px 22px;
-  opacity: 0.42;
-  -webkit-mask-image: radial-gradient(ellipse 62% 62% at 84% 82%, #000 0%, rgba(0, 0, 0, 0.45) 46%, transparent 78%);
-  mask-image: radial-gradient(ellipse 62% 62% at 84% 82%, #000 0%, rgba(0, 0, 0, 0.45) 46%, transparent 78%);
+  background-image: radial-gradient(var(--proto-halftone-dot) 2.2px, transparent 2.2px);
+  background-size: 16px 16px;
+  opacity: 0.56;
+  -webkit-mask-image: radial-gradient(ellipse 72% 76% at 78% 64%, #000 0%, rgba(0, 0, 0, 0.52) 48%, transparent 82%);
+  mask-image: radial-gradient(ellipse 72% 76% at 78% 64%, #000 0%, rgba(0, 0, 0, 0.52) 48%, transparent 82%);
 }
 
 .halftoneCanvas {
@@ -262,10 +262,26 @@
 }
 
 .heroLeft {
+  position: relative;
+  isolation: isolate;
   display: grid;
   gap: clamp(0.75rem, 1.8vh, 1.25rem);
   justify-items: start;
   max-width: 42rem;
+}
+
+.heroLeft::before {
+  content: "";
+  position: absolute;
+  inset: -2.5rem -3rem -2.5rem -2rem;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 78% 72% at 38% 50%,
+    color-mix(in srgb, var(--pde-canvas) 82%, transparent) 0%,
+    color-mix(in srgb, var(--pde-canvas) 45%, transparent) 58%,
+    transparent 100%
+  );
 }
 
 .heroLabel {
@@ -332,7 +348,7 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: clamp(13rem, 26vw, 22rem);
+  width: clamp(16rem, 34vw, 30rem);
   aspect-ratio: 1 / 1;
   font-family: var(--font-proto-display), var(--font-proto-sans), system-ui, sans-serif;
 }
@@ -388,13 +404,13 @@
   }
 
   .portraitArea {
-    width: clamp(10rem, 48vw, 15rem);
+    width: clamp(12rem, 58vw, 18rem);
     aspect-ratio: 1 / 1;
   }
 
   .halftoneFallback {
-    -webkit-mask-image: radial-gradient(ellipse 76% 52% at 64% 78%, #000 0%, rgba(0, 0, 0, 0.35) 50%, transparent 82%);
-    mask-image: radial-gradient(ellipse 76% 52% at 64% 78%, #000 0%, rgba(0, 0, 0, 0.35) 50%, transparent 82%);
+    -webkit-mask-image: radial-gradient(ellipse 84% 58% at 66% 78%, #000 0%, rgba(0, 0, 0, 0.42) 50%, transparent 84%);
+    mask-image: radial-gradient(ellipse 84% 58% at 66% 78%, #000 0%, rgba(0, 0, 0, 0.42) 50%, transparent 84%);
   }
 }
 
