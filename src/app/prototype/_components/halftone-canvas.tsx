@@ -90,6 +90,11 @@ function readPalette(host: HTMLElement) {
       "--pde-link",
       dark ? { r: 168, g: 187, b: 255 } : { r: 0, g: 51, b: 217 },
     ),
+    raised: readTokenColor(
+      host,
+      "--pde-raised",
+      dark ? { r: 25, g: 42, b: 83 } : { r: 255, g: 251, b: 242 },
+    ),
   };
 }
 
@@ -276,14 +281,12 @@ export function HalftoneCanvas() {
     let dust: DustParticle[] = [];
     let portraitPoints: SampledPoint[] = [];
     let portraitBox = { cx: 0, cy: 0, w: 0, h: 0 };
-    let pointerX = -9999;
-    let pointerY = -9999;
-    let smoothX = -9999;
-    let smoothY = -9999;
-    let pointerStrength = 0;
-    let targetStrength = 0;
-    let scrollOffset = 0;
-    let targetScroll = 0;
+    let mouseX = 0.72;
+    let mouseY = 0.6;
+    let targetMouseX = 0.72;
+    let targetMouseY = 0.6;
+    let waveCols = 108;
+    let waveRows = 44;
     let flowPhase = 0;
     let dustTime = 0;
     let rafId = 0;
@@ -356,97 +359,116 @@ export function HalftoneCanvas() {
       }
     };
 
-    const drawGlowLayer = (intensityPct: number) => {
-      if (intensityPct <= 0) return;
-      const { primary, dark } = palette;
-      const strength = intensityPct / 100;
-      const alpha = (dark ? 0.24 : 0.06) * strength;
-      if (alpha <= 0.004) return;
-      const gx = width * 0.78;
-      const gy = height * 0.74;
-      const radius = Math.max(width, height) * 0.46;
-      const grad = context.createRadialGradient(gx, gy, 0, gx, gy, radius);
-      grad.addColorStop(0, `rgba(${primary.r}, ${primary.g}, ${primary.b}, ${Math.min(0.42, alpha).toFixed(3)})`);
-      grad.addColorStop(0.5, `rgba(${primary.r}, ${primary.g}, ${primary.b}, ${(alpha * 0.35).toFixed(3)})`);
-      grad.addColorStop(1, `rgba(${primary.r}, ${primary.g}, ${primary.b}, 0)`);
-      context.fillStyle = grad;
+    const drawGlowLayers = (intensityPct: number, time: number) => {
+      const g = intensityPct / 100;
+      if (g <= 0.01) return;
+      const { primary, link, canvas: bg, dark } = palette;
+      const pulse = 1 + Math.sin(time * 0.75) * 0.05;
+
+      context.save();
+      context.globalCompositeOperation = dark ? "screen" : "multiply";
+
+      const r1 = context.createRadialGradient(
+        width * 0.82,
+        height * 0.64,
+        20,
+        width * 0.8,
+        height * 0.62,
+        Math.max(width, height) * 0.42 * pulse,
+      );
+
+      if (dark) {
+        r1.addColorStop(0, `rgba(${primary.r}, ${primary.g}, ${primary.b}, ${Math.min(0.52, 0.4 * g).toFixed(3)})`);
+        r1.addColorStop(0.45, `rgba(${link.r}, ${link.g}, ${link.b}, ${Math.min(0.22, 0.15 * g).toFixed(3)})`);
+        r1.addColorStop(1, `rgba(${bg.r}, ${bg.g}, ${bg.b}, 0)`);
+      } else {
+        r1.addColorStop(0, `rgba(${primary.r}, ${primary.g}, ${primary.b}, ${Math.min(0.24, 0.16 * g).toFixed(3)})`);
+        r1.addColorStop(0.5, `rgba(${primary.r}, ${primary.g}, ${primary.b}, ${Math.min(0.11, 0.07 * g).toFixed(3)})`);
+        r1.addColorStop(1, `rgba(${bg.r}, ${bg.g}, ${bg.b}, 0)`);
+      }
+
+      context.fillStyle = r1;
       context.fillRect(0, 0, width, height);
+      context.restore();
     };
 
-    const drawWaveMesh = (
-      rows: number,
-      cols: number,
-      phase: number,
-      heightFactor: number,
-      isFront: boolean,
-    ): number => {
-      const isNarrow = width < 768;
-      const { primary, link, dark } = palette;
-      const cursorRadius = Math.min(220, Math.max(130, width * 0.16));
+    const drawWaveLayer = (isFront: boolean, t: number, submerge: number, g: number): number => {
+      const w = width;
+      const h = height;
+      const cols = waveCols;
+      const rows = waveRows;
+      const fov = Math.min(w, h) * 0.65;
+      const mx = (mouseX - 0.5) * 2;
+      const my = (mouseY - 0.5) * 2;
+      const { primary, link, raised, dark } = palette;
+      const baseAlpha = isFront ? 0.94 : 0.45;
+      const submergeOffset = (0.58 - submerge) * h * 0.38;
       let drawn = 0;
 
+      context.save();
+      context.globalCompositeOperation = dark
+        ? isFront
+          ? "lighter"
+          : "screen"
+        : "source-over";
+
       for (let r = 0; r < rows; r += 1) {
-        const v = r / Math.max(1, rows - 1);
-        // Simple 3D perspective depth from back (0) to front edge (1).
-        const persp = 0.72 + v * 0.42;
-        const depthAlpha = 0.22 + v * 0.78;
-
+        const nz = r / (rows - 1);
         for (let c = 0; c < cols; c += 1) {
-          const u = c / Math.max(1, cols - 1);
-          const xStart = isNarrow ? width * 0.02 : width * (isFront ? 0.24 : 0.30);
-          const xSpan = isNarrow ? width * 1.06 : width * (isFront ? 0.86 : 0.78);
-          const baseX = xStart + u * xSpan + (v - 0.5) * 44 * persp;
+          const nx = c / (cols - 1);
+          const arcX = w * (0.34 + nx * 0.74) + (nz - 0.5) * w * 0.22;
+          const curveRise = Math.pow(nx, 1.32);
+          const arcY = h + 80 - curveRise * (h * 0.86 + 80) + submergeOffset;
+          const z3 = 130 + (1 - nz) * 420 + (1 - nx) * 90;
+          const waveOffset =
+            Math.sin(nx * 6.8 + t * 1.15 + nz * 2.4) * (isFront ? 36 : 48) +
+            Math.cos(nx * 3.9 - t * 0.85 + nz * 4.2) * (isFront ? 22 : 30);
+          const ribbonThickness = (nz - 0.28) * h * (isFront ? 0.52 : 0.58);
+          const scale = fov / (fov + z3);
+          const sx = arcX + mx * 16 + (nz - 0.5) * 45 * scale;
+          const sy = arcY + ribbonThickness * scale + waveOffset * scale + my * 12;
 
-          // Diagonal sweep rising from bottom-center past the bottom edge up to top-right.
-          const ridgeBaseY =
-            height * (isFront ? 1.06 : 0.96) -
-            u * height * (isNarrow ? 0.42 : isFront ? 0.54 : 0.60) +
-            v * height * (isFront ? 0.30 : 0.26);
+          if (sx < -20 || sx > w + 20 || sy < -20 || sy > h + 90) continue;
 
-          const waveVal =
-            Math.sin(u * 6.2 + v * 2.4 - phase * (isFront ? 1.1 : 0.85)) * 0.65 +
-            Math.cos(u * 4.1 - v * 3.8 + phase * 0.6) * 0.35;
-          const crest = Math.exp(-Math.pow((v - 0.46 - Math.sin(u * 3.2 - phase * 0.4) * 0.12) / 0.34, 2));
-          const elevation = Math.max(0, Math.min(1, (waveVal + 1) * 0.42 + crest * 0.42));
+          const leftMask = Math.max(0, Math.min(1, (sx / w - 0.36) / 0.28));
+          const startMask = Math.max(0, Math.min(1, nx / 0.16));
+          const alpha =
+            leftMask *
+            leftMask *
+            startMask *
+            (0.22 + nz * 0.78) *
+            baseAlpha *
+            (0.65 + g * 0.35);
 
-          let cursorLift = 0;
-          if (finePointer && !reducedMotion && pointerStrength > 0.01) {
-            const dx = baseX - smoothX;
-            const dy = ridgeBaseY - smoothY;
-            const distSq = dx * dx + dy * dy;
-            if (distSq < cursorRadius * cursorRadius) {
-              const t = 1 - Math.sqrt(distSq) / cursorRadius;
-              cursorLift = t * t * (3 - 2 * t) * pointerStrength;
+          if (alpha <= 0.015) continue;
+
+          const radius = Math.max(0.6, (isFront ? 3.0 : 2.0) * scale * (0.7 + nz * 0.95));
+
+          if (dark) {
+            if (isFront) {
+              const col = nz > 0.48 ? link : primary;
+              const a = nz > 0.48 ? Math.min(0.96, alpha) : Math.min(0.92, alpha);
+              context.fillStyle = `rgba(${col.r}, ${col.g}, ${col.b}, ${a.toFixed(3)})`;
+            } else {
+              context.fillStyle = `rgba(${raised.r}, ${raised.g}, ${raised.b}, ${Math.min(0.68, alpha).toFixed(3)})`;
+            }
+          } else {
+            if (isFront) {
+              const a = nz > 0.45 ? Math.min(0.88, alpha) : Math.min(0.76, alpha * 0.9);
+              context.fillStyle = `rgba(${primary.r}, ${primary.g}, ${primary.b}, ${a.toFixed(3)})`;
+            } else {
+              context.fillStyle = `rgba(${primary.r}, ${primary.g}, ${primary.b}, ${Math.min(0.45, alpha * 0.72).toFixed(3)})`;
             }
           }
 
-          const leftFade = Math.max(0, Math.min(1, u / 0.26));
-          if (leftFade < 0.04 || elevation < 0.16) continue;
-
-          const amp = (isNarrow ? 42 : 76) * heightFactor * persp;
-          const drawY = ridgeBaseY - (elevation - 0.3) * amp - cursorLift * 14;
-          if (drawY > height + 12 || drawY < -12) continue;
-
-          const maxR = isFront ? (isNarrow ? 3.5 : 4.5) : isNarrow ? 2.5 : 3.2;
-          const dotRadius = Math.max(
-            0.55,
-            Math.min(maxR, (0.65 + Math.pow(elevation, 1.4) * (maxR - 0.65)) * leftFade * persp + cursorLift * 0.7),
-          );
-          const baseAlpha = isFront ? (dark ? 0.8 : 0.66) : dark ? 0.46 : 0.38;
-          const alpha = Math.min(
-            baseAlpha,
-            Math.pow(elevation, 1.45) * leftFade * depthAlpha * baseAlpha + cursorLift * 0.1,
-          );
-          if (alpha < 0.04) continue;
-
-          const col = isFront && elevation > 0.68 ? link : primary;
           context.beginPath();
-          context.fillStyle = `rgba(${col.r}, ${col.g}, ${col.b}, ${alpha.toFixed(3)})`;
-          context.arc(baseX, drawY, dotRadius, 0, Math.PI * 2);
+          context.arc(sx, sy, radius, 0, Math.PI * 2);
           context.fill();
           drawn += 1;
         }
       }
+
+      context.restore();
       return drawn;
     };
 
@@ -495,15 +517,15 @@ export function HalftoneCanvas() {
     const renderFrame = () => {
       if (width <= 0 || height <= 0) return;
       const s = settingsRef.current;
-      const isNarrow = width < 768;
-      const phase = flowPhase + scrollOffset;
+      const g = s.glowIntensity / 100;
 
+      context.clearRect(0, 0, width, height);
       drawGridLayer(s.showGrid);
-      drawDustLayer(dustTime);
-      drawGlowLayer(s.glowIntensity);
-      const backCount = drawWaveMesh(isNarrow ? 14 : 22, isNarrow ? 28 : 44, phase * 0.85, 0.56, false);
+      drawGlowLayers(s.glowIntensity, flowPhase);
+      const backCount = drawWaveLayer(false, flowPhase, s.frontWaveHeight, g);
       const portraitCount = drawPortraitLayer();
-      const frontCount = drawWaveMesh(isNarrow ? 16 : 26, isNarrow ? 32 : 52, phase, s.frontWaveHeight, true);
+      const frontCount = drawWaveLayer(true, flowPhase, s.frontWaveHeight, g);
+      drawDustLayer(dustTime);
 
       const total = backCount + portraitCount + frontCount;
       if (total !== lastReportedCount.current) {
@@ -529,13 +551,10 @@ export function HalftoneCanvas() {
       lastTime = now;
       const speed = settingsRef.current.waveSpeed;
 
-      flowPhase += dt * 0.62 * speed;
+      flowPhase += dt * speed;
       dustTime += dt;
-      const factor = 1 - Math.exp(-7 * dt);
-      smoothX += (pointerX - smoothX) * factor;
-      smoothY += (pointerY - smoothY) * factor;
-      pointerStrength += (targetStrength - pointerStrength) * (1 - Math.exp(-6 * dt));
-      scrollOffset += (targetScroll - scrollOffset) * factor;
+      mouseX += (targetMouseX - mouseX) * 0.05;
+      mouseY += (targetMouseY - mouseY) * 0.05;
 
       renderFrame();
       rafId = window.requestAnimationFrame(tick);
@@ -553,6 +572,8 @@ export function HalftoneCanvas() {
       width = Math.max(1, Math.round(rect.width));
       height = Math.max(1, Math.round(rect.height));
       dpr = Math.min(2, window.devicePixelRatio || 1);
+      waveCols = width < 768 ? 72 : 108;
+      waveRows = width < 768 ? 28 : 44;
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       context.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -564,30 +585,13 @@ export function HalftoneCanvas() {
     const onPointerMove = (event: PointerEvent) => {
       if (event.pointerType !== "mouse") return;
       const rect = host.getBoundingClientRect();
-      const inside =
-        event.clientX >= rect.left &&
-        event.clientX <= rect.right &&
-        event.clientY >= rect.top &&
-        event.clientY <= rect.bottom;
-      if (!inside) {
-        targetStrength = 0;
-        return;
-      }
-      pointerX = event.clientX - rect.left;
-      pointerY = event.clientY - rect.top;
-      if (smoothX < -1000) {
-        smoothX = pointerX;
-        smoothY = pointerY;
-      }
-      targetStrength = 1;
+      targetMouseX = (event.clientX - rect.left) / Math.max(1, rect.width);
+      targetMouseY = (event.clientY - rect.top) / Math.max(1, rect.height);
     };
 
     const onPointerLeave = () => {
-      targetStrength = 0;
-    };
-
-    const onScroll = () => {
-      targetScroll = Math.min(1.4, (window.scrollY / Math.max(1, height)) * 0.8);
+      targetMouseX = 0.72;
+      targetMouseY = 0.6;
     };
 
     const onVisibility = () => {
@@ -630,7 +634,6 @@ export function HalftoneCanvas() {
     if (finePointer && !reducedMotion && !settingsRef.current.paused) {
       window.addEventListener("pointermove", onPointerMove, { passive: true });
       document.addEventListener("pointerleave", onPointerLeave);
-      window.addEventListener("scroll", onScroll, { passive: true });
       document.addEventListener("visibilitychange", onVisibility);
       startLoop();
     } else if (!reducedMotion && !settingsRef.current.paused) {
@@ -649,7 +652,6 @@ export function HalftoneCanvas() {
       colorMedia.removeEventListener("change", onSchemeChange);
       window.removeEventListener("pointermove", onPointerMove);
       document.removeEventListener("pointerleave", onPointerLeave);
-      window.removeEventListener("scroll", onScroll);
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [finePointer, reducedMotion, settings.paused]);
