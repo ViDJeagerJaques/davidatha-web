@@ -181,12 +181,12 @@
 .hero {
   position: relative;
   display: flex;
-  min-height: 100svh;
+  min-height: min(100svh, 58rem);
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-start;
   overflow: hidden;
-  padding-top: clamp(4.75rem, 8vh, 5.75rem);
-  padding-bottom: clamp(2rem, 5vh, 3.5rem);
+  padding-top: clamp(5.25rem, 10vh, 6.25rem);
+  padding-bottom: clamp(2.5rem, 6vh, 4rem);
 }
 
 .halftoneLayer {
@@ -228,11 +228,11 @@
 .halftoneFallback {
   position: absolute;
   inset: 0;
-  background-image: radial-gradient(var(--proto-halftone-dot) 1.7px, transparent 1.7px);
+  background-image: radial-gradient(var(--proto-halftone-dot) 1.6px, transparent 1.6px);
   background-size: 22px 22px;
-  opacity: 0.44;
-  -webkit-mask-image: linear-gradient(135deg, transparent 22%, rgba(0, 0, 0, 0.45) 56%, #000 100%);
-  mask-image: linear-gradient(135deg, transparent 22%, rgba(0, 0, 0, 0.45) 56%, #000 100%);
+  opacity: 0.42;
+  -webkit-mask-image: radial-gradient(ellipse 46% 36% at 80% 82%, #000 0%, rgba(0, 0, 0, 0.35) 55%, transparent 82%);
+  mask-image: radial-gradient(ellipse 46% 36% at 80% 82%, #000 0%, rgba(0, 0, 0, 0.35) 55%, transparent 82%);
 }
 
 .halftoneCanvas {
@@ -251,8 +251,8 @@
   position: relative;
   z-index: 1;
   display: grid;
-  gap: clamp(1.75rem, 4vh, 3rem);
-  align-content: center;
+  gap: clamp(2rem, 6vh, 4.25rem);
+  align-content: start;
 }
 
 .heroSearch {
@@ -355,7 +355,7 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: clamp(13.5rem, 27vw, 23rem);
+  width: clamp(11.5rem, 22vw, 18.5rem);
   aspect-ratio: 1 / 1;
   font-family: var(--font-proto-display), var(--font-proto-sans), system-ui, sans-serif;
 }
@@ -411,7 +411,7 @@
   }
 
   .portraitArea {
-    width: clamp(10.5rem, 50vw, 15.5rem);
+    width: clamp(9rem, 42vw, 13rem);
     aspect-ratio: 1 / 1;
   }
 
