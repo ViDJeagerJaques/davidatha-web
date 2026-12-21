@@ -296,13 +296,13 @@ export function HalftoneCanvas() {
     const getPortraitMetrics = () => {
       const isNarrow = width < 768;
       const scale = settingsRef.current.portraitScale;
-      const baseSize = isNarrow
-        ? Math.min(width * 0.56, 220)
-        : Math.min(width * 0.28, height * 0.54, 380);
-      const size = Math.max(120, baseSize * scale);
-      const cx = isNarrow ? width * 0.58 : width * 0.76;
-      const cy = isNarrow ? height * 0.74 : height * 0.58;
-      return { cx, cy, w: size, h: size };
+      const boxW = (isNarrow ? Math.min(width * 0.68, 280) : Math.min(width * 0.36, 460)) * scale;
+      const boxH = (isNarrow ? Math.min(height * 0.52, 340) : Math.min(height * 0.78, 600)) * scale;
+      const originX = (isNarrow ? width * 0.62 : width * 0.74) - boxW / 2;
+      const originY = isNarrow
+        ? Math.max(height * 0.42, height - boxH - 12)
+        : Math.max(height * 0.14, (height - boxH) * 0.42);
+      return { cx: originX + boxW / 2, cy: originY + boxH / 2, w: boxW, h: boxH };
     };
 
     const resamplePortrait = () => {
@@ -378,8 +378,8 @@ export function HalftoneCanvas() {
       );
 
       if (dark) {
-        r1.addColorStop(0, `rgba(${primary.r}, ${primary.g}, ${primary.b}, ${Math.min(0.52, 0.4 * g).toFixed(3)})`);
-        r1.addColorStop(0.45, `rgba(${link.r}, ${link.g}, ${link.b}, ${Math.min(0.22, 0.15 * g).toFixed(3)})`);
+        r1.addColorStop(0, `rgba(${primary.r}, ${primary.g}, ${primary.b}, ${Math.min(0.58, 0.42 * g).toFixed(3)})`);
+        r1.addColorStop(0.45, `rgba(${link.r}, ${link.g}, ${link.b}, ${Math.min(0.24, 0.14 * g).toFixed(3)})`);
         r1.addColorStop(1, `rgba(${bg.r}, ${bg.g}, ${bg.b}, 0)`);
       } else {
         r1.addColorStop(0, `rgba(${primary.r}, ${primary.g}, ${primary.b}, ${Math.min(0.24, 0.16 * g).toFixed(3)})`);
@@ -487,10 +487,10 @@ export function HalftoneCanvas() {
         if (dark) {
           const light = Math.pow(pt.lum, 0.9) * pt.alpha;
           if (light < 0.1) continue;
-          const isHighlight = light > 0.62;
+          const isHighlight = light > 0.78;
           const col = isHighlight ? text : primary;
           const radius = Math.max(0.7, maxDot * Math.min(1, light));
-          const alpha = Math.min(0.92, light * 0.92);
+          const alpha = isHighlight ? Math.min(0.76, light * 0.78) : Math.min(0.92, light * 0.92);
           context.beginPath();
           context.fillStyle = `rgba(${col.r}, ${col.g}, ${col.b}, ${alpha.toFixed(3)})`;
           context.arc(px, py, radius, 0, Math.PI * 2);
