@@ -98,23 +98,18 @@ function readPalette(host: HTMLElement) {
   };
 }
 
-function createDustParticles(count: number): DustParticle[] {
+function createDustParticles(count: number, width: number, height: number): DustParticle[] {
   const list: DustParticle[] = [];
-  let seed = 1337;
-  const rand = () => {
-    seed = (seed * 16807) % 2147483647;
-    return (seed - 1) / 2147483646;
-  };
   for (let i = 0; i < count; i += 1) {
     list.push({
-      x: rand(),
-      y: rand(),
-      vx: (rand() - 0.5) * 0.012,
-      vy: (rand() - 0.5) * 0.01 - 0.002,
-      size: 0.6 + rand() * 1.2,
-      alpha: 0.08 + rand() * 0.27,
-      phase: rand() * Math.PI * 2,
-      useAccent: rand() > 0.45,
+      x: Math.random() * width,
+      y: Math.random() * height,
+      vx: (Math.random() - 0.5) * 14,
+      vy: (Math.random() - 0.5) * 12 - 2,
+      size: 0.6 + Math.random() * 1.2,
+      alpha: 0.08 + Math.random() * 0.24,
+      phase: Math.random() * Math.PI * 2,
+      useAccent: Math.random() > 0.45,
     });
   }
   return list;
@@ -342,15 +337,18 @@ export function HalftoneCanvas() {
     };
 
     const drawDustLayer = (time: number) => {
-      if (!settingsRef.current.showDust) return;
+      if (!settingsRef.current.showDust || width <= 0 || height <= 0) return;
       const { primary, text, textMuted, dark } = palette;
       for (let i = 0; i < dust.length; i += 1) {
         const p = dust[i];
-        const x = ((p.x + p.vx * time) % 1 + 1) % 1 * width;
-        const y = ((p.y + p.vy * time) % 1 + 1) % 1 * height;
+        const x = ((p.x + p.vx * time) % width + width) % width;
+        const y = ((p.y + p.vy * time) % height + height) % height;
         const twinkle = 0.65 + 0.35 * Math.sin(time * 1.4 + p.phase);
-        const leftDim = x < width * 0.45 ? 0.48 : 1;
-        const alpha = Math.max(0.05, Math.min(0.35, p.alpha * twinkle * leftDim));
+        const onLeftBehindText = x < width * 0.46;
+        const rawAlpha = p.alpha * twinkle;
+        const alpha = onLeftBehindText
+          ? Math.max(0.08, Math.min(0.18, rawAlpha * 0.58))
+          : Math.max(0.08, Math.min(0.32, rawAlpha));
         const col = p.useAccent ? primary : dark ? text : textMuted;
         context.beginPath();
         context.fillStyle = `rgba(${col.r}, ${col.g}, ${col.b}, ${alpha.toFixed(3)})`;
@@ -364,31 +362,31 @@ export function HalftoneCanvas() {
       if (g <= 0.01) return;
       const { primary, link, canvas: bg, dark } = palette;
       const pulse = 1 + Math.sin(time * 0.75) * 0.05;
+      const cx = portraitBox.cx;
+      const cy = portraitBox.cy;
+      const radius = Math.max(portraitBox.w, portraitBox.h) * 0.85 * pulse;
 
       context.save();
       context.globalCompositeOperation = dark ? "screen" : "multiply";
 
-      const r1 = context.createRadialGradient(
-        width * 0.82,
-        height * 0.64,
-        20,
-        width * 0.8,
-        height * 0.62,
-        Math.max(width, height) * 0.42 * pulse,
-      );
+      const r1 = context.createRadialGradient(cx, cy, 0, cx, cy, radius);
 
       if (dark) {
         r1.addColorStop(0, `rgba(${primary.r}, ${primary.g}, ${primary.b}, ${Math.min(0.58, 0.42 * g).toFixed(3)})`);
         r1.addColorStop(0.45, `rgba(${link.r}, ${link.g}, ${link.b}, ${Math.min(0.24, 0.14 * g).toFixed(3)})`);
+        r1.addColorStop(0.85, `rgba(${bg.r}, ${bg.g}, ${bg.b}, 0)`);
         r1.addColorStop(1, `rgba(${bg.r}, ${bg.g}, ${bg.b}, 0)`);
       } else {
-        r1.addColorStop(0, `rgba(${primary.r}, ${primary.g}, ${primary.b}, ${Math.min(0.24, 0.16 * g).toFixed(3)})`);
-        r1.addColorStop(0.5, `rgba(${primary.r}, ${primary.g}, ${primary.b}, ${Math.min(0.11, 0.07 * g).toFixed(3)})`);
+        r1.addColorStop(0, `rgba(${primary.r}, ${primary.g}, ${primary.b}, ${Math.min(0.2, 0.12 * g).toFixed(3)})`);
+        r1.addColorStop(0.48, `rgba(${primary.r}, ${primary.g}, ${primary.b}, ${Math.min(0.08, 0.05 * g).toFixed(3)})`);
+        r1.addColorStop(0.85, `rgba(${bg.r}, ${bg.g}, ${bg.b}, 0)`);
         r1.addColorStop(1, `rgba(${bg.r}, ${bg.g}, ${bg.b}, 0)`);
       }
 
       context.fillStyle = r1;
-      context.fillRect(0, 0, width, height);
+      context.beginPath();
+      context.arc(cx, cy, radius, 0, Math.PI * 2);
+      context.fill();
       context.restore();
     };
 
@@ -577,7 +575,7 @@ export function HalftoneCanvas() {
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       context.setTransform(dpr, 0, 0, dpr, 0, 0);
-      dust = createDustParticles(width < 768 ? 36 : 72);
+      dust = createDustParticles(width < 768 ? 36 : 72, width, height);
       resamplePortrait();
       renderFrame();
     };

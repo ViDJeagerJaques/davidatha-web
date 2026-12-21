@@ -264,6 +264,7 @@
 
 .heroGrid {
   display: grid;
+  min-height: clamp(24rem, 56svh, 38rem);
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr);
   align-items: center;
   gap: clamp(1.5rem, 4vw, 3.5rem);
@@ -272,6 +273,8 @@
 .heroLeft {
   position: relative;
   isolation: isolate;
+  align-self: center;
+  padding-top: clamp(0.5rem, 2.5vh, 1.75rem);
   display: grid;
   gap: clamp(0.75rem, 1.8vh, 1.25rem);
   justify-items: start;
@@ -396,12 +399,14 @@
   }
 
   .heroGrid {
+    min-height: auto;
     grid-template-columns: minmax(0, 1fr);
     gap: 2rem;
   }
 
   .heroLeft {
     max-width: 100%;
+    padding-top: 0;
   }
 
   .heroTitle {
