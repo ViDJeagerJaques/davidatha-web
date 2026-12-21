@@ -1,16 +1,20 @@
 .scope {
   --proto-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --proto-halftone-dot: light-dark(
-    color-mix(in srgb, var(--pde-primary) 28%, transparent),
-    color-mix(in srgb, var(--pde-link) 32%, transparent)
+  --proto-grid-line: light-dark(
+    color-mix(in srgb, var(--pde-primary) 3.5%, transparent),
+    color-mix(in srgb, var(--pde-primary) 7%, transparent)
   );
-  --proto-portrait-tint: light-dark(
-    color-mix(in srgb, var(--pde-primary) 10%, transparent),
-    color-mix(in srgb, var(--pde-link) 14%, transparent)
+  --proto-glow: light-dark(
+    color-mix(in srgb, var(--pde-primary) 4%, transparent),
+    color-mix(in srgb, var(--pde-primary) 16%, transparent)
+  );
+  --proto-halftone-dot: light-dark(
+    color-mix(in srgb, var(--pde-primary) 30%, transparent),
+    color-mix(in srgb, var(--pde-link) 34%, transparent)
   );
   --proto-portrait-edge: light-dark(
-    color-mix(in srgb, var(--pde-primary) 18%, transparent),
-    color-mix(in srgb, var(--pde-link) 24%, transparent)
+    color-mix(in srgb, var(--pde-primary) 26%, transparent),
+    color-mix(in srgb, var(--pde-link) 32%, transparent)
   );
   background: var(--pde-canvas);
   color: var(--pde-text);
@@ -193,14 +197,35 @@
   pointer-events: none;
 }
 
+.gridLayer {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, var(--proto-grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--proto-grid-line) 1px, transparent 1px);
+  background-size: 4.5rem 4.5rem;
+  -webkit-mask-image: radial-gradient(ellipse 88% 82% at 62% 52%, #000 18%, transparent 100%);
+  mask-image: radial-gradient(ellipse 88% 82% at 62% 52%, #000 18%, transparent 100%);
+}
+
+.glowLayer {
+  position: absolute;
+  right: -12%;
+  bottom: -24%;
+  width: min(64rem, 110vmax);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--proto-glow) 0%, transparent 64%);
+}
+
 .halftoneFallback {
   position: absolute;
   inset: 0;
   background-image: radial-gradient(var(--proto-halftone-dot) 1.6px, transparent 1.6px);
   background-size: 22px 22px;
-  opacity: 0.38;
-  -webkit-mask-image: radial-gradient(ellipse 56% 64% at 78% 52%, #000 0%, rgba(0, 0, 0, 0.45) 45%, transparent 78%);
-  mask-image: radial-gradient(ellipse 56% 64% at 78% 52%, #000 0%, rgba(0, 0, 0, 0.45) 45%, transparent 78%);
+  opacity: 0.42;
+  -webkit-mask-image: radial-gradient(ellipse 62% 62% at 84% 82%, #000 0%, rgba(0, 0, 0, 0.45) 46%, transparent 78%);
+  mask-image: radial-gradient(ellipse 62% 62% at 84% 82%, #000 0%, rgba(0, 0, 0, 0.45) 46%, transparent 78%);
 }
 
 .halftoneCanvas {
@@ -245,32 +270,46 @@
 
 .heroLabel {
   margin: 0;
-  color: var(--pde-primary);
-}
-
-.heroLead {
-  margin: 0;
-  color: var(--pde-text-muted);
-  font-size: clamp(0.9375rem, 1.3vw, 1.125rem);
-  font-weight: 500;
-  line-height: 1.4;
+  color: var(--pde-link);
 }
 
 .heroTitle {
   margin: 0;
-  font-size: clamp(3rem, 7.6vw, 6.25rem);
+  color: var(--pde-text);
+  font-size: clamp(2.875rem, 7.6vw, 6.25rem);
   line-height: 0.94;
 }
 
-.heroStatement {
+.heroQuestion {
   margin: 0;
-  max-width: 30ch;
   color: var(--pde-text);
-  font-size: clamp(1.0625rem, 1.8vw, 1.375rem);
+  font-size: clamp(1.125rem, 2.2vw, 1.625rem);
   font-weight: 500;
-  line-height: 1.4;
+  line-height: 1.38;
   letter-spacing: -0.015em;
   text-wrap: balance;
+}
+
+@keyframes cycleWordEnter {
+  from {
+    opacity: 0;
+    transform: translateY(0.28em);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.cycleSlot {
+  display: inline-block;
+  color: inherit;
+}
+
+.cycleWord {
+  display: inline-block;
+  color: inherit;
+  animation: cycleWordEnter 320ms var(--proto-ease) both;
 }
 
 .heroLeft .actions {
@@ -285,38 +324,43 @@
   user-select: none;
 }
 
+.portraitDrift {
+  will-change: transform;
+}
+
 .portraitArea {
   position: relative;
   display: grid;
   place-items: center;
-  width: clamp(12.5rem, 26vw, 22rem);
-  aspect-ratio: 4 / 5;
-  will-change: transform;
+  width: clamp(13rem, 26vw, 22rem);
+  aspect-ratio: 1 / 1;
+  font-family: var(--font-proto-display), var(--font-proto-sans), system-ui, sans-serif;
 }
 
-.portraitSilhouette {
-  position: absolute;
-  inset: 0;
-  border-radius: 999px 999px 0 0;
-  background: radial-gradient(
-    ellipse 80% 72% at 50% 42%,
-    var(--proto-portrait-tint) 0%,
-    color-mix(in srgb, var(--proto-portrait-tint) 45%, transparent) 58%,
-    transparent 82%
-  );
-  -webkit-mask-image: linear-gradient(to bottom, #000 68%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 68%, transparent 100%);
-}
-
-.portraitInitials {
+.portraitCanvas {
   position: relative;
   z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.portraitFallback {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
   font-family: var(--font-proto-display), var(--font-proto-sans), system-ui, sans-serif;
   font-size: clamp(4.5rem, 10vw, 8.5rem);
   font-weight: 700;
   line-height: 1;
   letter-spacing: -0.05em;
   color: var(--proto-portrait-edge);
+  opacity: 0.9;
+}
+
+.portraitArea:has(.portraitCanvas[width]:not([width="0"])) .portraitFallback {
+  opacity: 0;
 }
 
 @media (max-width: 55.99rem) {
@@ -545,8 +589,12 @@
     transition-duration: 0.01ms !important;
   }
 
-  .portraitArea {
+  .portraitDrift {
     will-change: auto;
     transform: none !important;
+  }
+
+  .cycleWord {
+    animation: none;
   }
 }

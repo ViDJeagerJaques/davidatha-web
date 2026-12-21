@@ -98,7 +98,10 @@ export function CommandTrigger({
     >
       <Search className={styles.triggerIcon} aria-hidden="true" />
       <span className={styles.triggerText}>Cari halaman atau ketik perintah...</span>
-      <kbd className={styles.kbd}>Ctrl + K</kbd>
+      <span className={styles.kbdGroup} aria-hidden="true">
+        <kbd className={styles.kbd}>Ctrl</kbd>
+        <kbd className={styles.kbd}>K</kbd>
+      </span>
     </button>
   );
 }

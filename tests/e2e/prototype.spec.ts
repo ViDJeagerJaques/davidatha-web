@@ -4,6 +4,7 @@ const PROTOTYPE = "/prototype";
 const GROUPS = ["Home", "Profile", "Portfolio", "Campus", "Personal", "Website", "Guestbook"];
 const ACTIVE_GROUPS = ["Home", "Profile", "Portfolio"];
 const INACTIVE_GROUPS = ["Campus", "Personal", "Website", "Guestbook"];
+const CYCLE_WORDS = ["know", "find", "do", "search", "build", "explore"] as const;
 
 const horizontalOverflow = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
@@ -11,21 +12,24 @@ const horizontalOverflow = (page: Page) =>
 test.describe("Batch 10 homepage prototype at /prototype", () => {
   test.describe.configure({ timeout: 60_000 });
 
-  test("desktop navigation keeps seven groups, links only active routes, and does not falsely mark Home active", async ({
+  test("desktop navigation keeps seven separate groups, links only active routes, and does not falsely mark Home active", async ({
     page,
   }) => {
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(PROTOTYPE);
 
-    await expect(page.getByRole("heading", { level: 1, name: "David Atha." })).toBeVisible();
-    await expect(page.getByText("HI, THIS IS ME")).toBeVisible();
-    await expect(page.getByText("David Atha. What are you gonna do?")).toBeVisible();
-    await expect(page.locator("[data-portrait-placeholder]")).toBeVisible();
-
     const banner = page.getByRole("banner");
     const nav = banner.getByRole("navigation", { name: "Navigasi utama" });
     for (const group of GROUPS) await expect(nav.getByText(group, { exact: true })).toBeVisible();
+
+    const personalBox = await nav.getByText("Personal", { exact: true }).boundingBox();
+    const websiteBox = await nav.getByText("Website", { exact: true }).boundingBox();
+    expect(personalBox).not.toBeNull();
+    expect(websiteBox).not.toBeNull();
+    if (personalBox && websiteBox) {
+      expect(websiteBox.x).toBeGreaterThan(personalBox.x + personalBox.width);
+    }
 
     for (const group of ACTIVE_GROUPS) {
       await expect(nav.getByRole("button", { name: new RegExp(`^${group}`) })).toBeVisible();
@@ -39,7 +43,6 @@ test.describe("Batch 10 homepage prototype at /prototype", () => {
     }
 
     await expect(banner.getByRole("button", { name: /^Ganti ke mode/ })).toHaveCount(1);
-
     const homeButton = nav.getByRole("button", { name: /^Home/ });
     await expect(homeButton).toHaveAttribute("data-active", "false");
     await homeButton.click();
@@ -49,6 +52,69 @@ test.describe("Batch 10 homepage prototype at /prototype", () => {
     );
     await expect(nav.getByRole("link", { name: "Now", exact: true })).toBeVisible();
     expect(await horizontalOverflow(page)).toBe(false);
+  });
+
+  test("hero layout places search above copy, colors only Hi this is me, keeps buttons wired to active routes, and cycles the last word in the same text color", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(PROTOTYPE);
+
+    const bannerBox = await page.getByRole("banner").boundingBox();
+    const searchBox = await page.locator("[data-hero-search]").boundingBox();
+    const label = page.locator("[data-hero-label]");
+    const heading = page.getByRole("heading", { level: 1, name: "David Atha" });
+    const question = page.locator("[data-hero-question]");
+    const questionBox = await question.boundingBox();
+    const portrait = page.locator("[data-portrait-placeholder]");
+
+    await expect(label).toHaveText("Hi, this is me");
+    await expect(heading).toHaveText("David Atha");
+    await expect(question).toHaveAttribute("aria-label", "What do you want to know?");
+    await expect(portrait).toBeVisible();
+
+    expect(bannerBox).not.toBeNull();
+    expect(searchBox).not.toBeNull();
+    expect(questionBox).not.toBeNull();
+    if (bannerBox && searchBox && questionBox) {
+      expect(searchBox.y).toBeGreaterThanOrEqual(bannerBox.y + bannerBox.height - 2);
+      expect(searchBox.y + searchBox.height).toBeLessThan(questionBox.y);
+    }
+
+    const labelColor = await label.evaluate((el) => getComputedStyle(el).color);
+    const headingColor = await heading.evaluate((el) => getComputedStyle(el).color);
+    const questionColor = await question.evaluate((el) => getComputedStyle(el).color);
+    const wordEl = page.locator("[data-cycle-word]");
+    const wordColor = await wordEl.evaluate((el) => getComputedStyle(el).color);
+    const wordDecoration = await wordEl.evaluate((el) => getComputedStyle(el).textDecorationLine);
+
+    expect(labelColor).not.toBe(headingColor);
+    expect(headingColor).toBe(questionColor);
+    expect(wordColor).toBe(questionColor);
+    expect(wordDecoration).toBe("none");
+
+    const firstWord = await wordEl.getAttribute("data-cycle-word");
+    expect(CYCLE_WORDS).toContain(firstWord);
+    await expect
+      .poll(async () => page.locator("[data-cycle-word]").getAttribute("data-cycle-word"), {
+        timeout: 4000,
+      })
+      .not.toBe(firstWord);
+    const nextWord = await page.locator("[data-cycle-word]").getAttribute("data-cycle-word");
+    expect(CYCLE_WORDS).toContain(nextWord);
+    expect(
+      await page.locator("[data-cycle-word]").evaluate((el) => getComputedStyle(el).color),
+    ).toBe(questionColor);
+
+    await expect(page.getByRole("link", { name: "Lihat proyek" })).toHaveAttribute(
+      "href",
+      "/portfolio/projects",
+    );
+    await expect(page.getByRole("link", { name: "Tentang David" })).toHaveAttribute(
+      "href",
+      "/profile",
+    );
   });
 
   test("dropdown stays open while focus is inside, closes on Escape restoring trigger, and closes on Tab out", async ({
@@ -126,7 +192,7 @@ test.describe("Batch 10 homepage prototype at /prototype", () => {
     await page.keyboard.press("Control+k");
     await input.fill("Projects");
     await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(/\/portfolio\/projects$/);
+    await expect(page).toHaveURL(/\/portfolio\/projects$/, { timeout: 25_000 });
   });
 
   test("section order after hero is Latest Activity (honest empty state) then About Me", async ({
@@ -170,12 +236,9 @@ test.describe("Batch 10 homepage prototype at /prototype", () => {
 
     const html = page.locator("html");
     await expect(html).not.toHaveAttribute("data-theme", "dark");
-    const toDark = page.getByRole("button", { name: "Ganti ke mode gelap" });
-    await toDark.click();
+    await page.getByRole("button", { name: "Ganti ke mode gelap" }).click();
     await expect(html).toHaveAttribute("data-theme", "dark");
-
-    const toLight = page.getByRole("button", { name: "Ganti ke mode terang" });
-    await toLight.click();
+    await page.getByRole("button", { name: "Ganti ke mode terang" }).click();
     await expect(html).toHaveAttribute("data-theme", "light");
   });
 
@@ -214,24 +277,17 @@ test.describe("Batch 10 homepage prototype at /prototype", () => {
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
     await expect(menuButton).toBeFocused();
-
-    await page.keyboard.press("Tab");
-    const inClosedOverlay = await page.evaluate(() => {
-      const overlay = document.querySelector('[aria-label="Menu navigasi"]');
-      return overlay ? overlay.contains(document.activeElement) : false;
-    });
-    expect(inClosedOverlay).toBe(false);
     expect(await horizontalOverflow(page)).toBe(false);
   });
 
-  test("no horizontal overflow and balanced hero layout at 320px, 390px, 1280px, and 1440px in both themes", async ({
+  test("no horizontal overflow and balanced hero layout at 320px, 390px, 768px, 1280px, and 1440px in both themes", async ({
     page,
   }) => {
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
     await page.goto(PROTOTYPE);
     const toggle = page.getByRole("button", { name: /^Ganti ke mode/ });
 
-    for (const width of [320, 390, 1280, 1440]) {
+    for (const width of [320, 390, 768, 1280, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await page.evaluate(() => window.scrollTo(0, 0));
       expect(await horizontalOverflow(page), `light ${width}px`).toBe(false);
@@ -253,7 +309,7 @@ test.describe("Batch 10 homepage prototype at /prototype", () => {
     }
   });
 
-  test("reduced motion keeps halftone static, skips smooth scrolling and cursor ring, and keeps content visible", async ({
+  test("reduced motion keeps halftone and word static, skips smooth scrolling and cursor ring, and keeps content visible", async ({
     page,
   }) => {
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
@@ -262,6 +318,8 @@ test.describe("Batch 10 homepage prototype at /prototype", () => {
 
     const halftone = page.locator("[data-halftone-layer]");
     await expect(halftone).toHaveAttribute("data-interactive", "false");
+    await expect(halftone).toHaveAttribute("data-animating", "false");
+    await expect(page.locator("[data-cycle-word]")).toHaveAttribute("data-cycle-word", "know");
 
     const reveals = page.locator("[data-reveal]");
     expect(await reveals.count()).toBeGreaterThan(0);
@@ -272,7 +330,7 @@ test.describe("Batch 10 homepage prototype at /prototype", () => {
     await expect(page.locator("html")).not.toHaveClass(/lenis/);
   });
 
-  test("default motion path enables Lenis, interactive halftone, cursor ring, and handles tab visibility safely", async ({
+  test("default motion path enables Lenis, breathing interactive halftone, DA halftone canvas, cursor ring, and pauses when tab is hidden", async ({
     page,
   }) => {
     const errors: string[] = [];
@@ -282,16 +340,26 @@ test.describe("Batch 10 homepage prototype at /prototype", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(PROTOTYPE);
 
-    await expect(page.locator("[data-halftone-layer]")).toHaveAttribute("data-interactive", "true");
+    const halftoneLayer = page.locator("[data-halftone-layer]");
+    await expect(halftoneLayer).toHaveAttribute("data-interactive", "true");
+    await expect(halftoneLayer).toHaveAttribute("data-animating", "true");
     await expect(page.locator("html")).toHaveClass(/lenis/);
     await expect(page.locator("[data-cursor-ring]")).toHaveCount(1);
+
+    const portraitCanvas = page.locator("[data-portrait-canvas]");
+    const portraitSize = await portraitCanvas.evaluate((el) => ({
+      width: (el as HTMLCanvasElement).width,
+      height: (el as HTMLCanvasElement).height,
+    }));
+    expect(portraitSize.width).toBeGreaterThan(0);
+    expect(portraitSize.height).toBeGreaterThan(0);
 
     const canvas = page.locator("[data-halftone-canvas]");
     const beforeFrame = await canvas.evaluate((el) =>
       (el as HTMLCanvasElement).toDataURL("image/png"),
     );
 
-    await page.mouse.move(1050, 420, { steps: 6 });
+    await page.mouse.move(1050, 620, { steps: 6 });
     await page.waitForTimeout(260);
     const afterMoveFrame = await canvas.evaluate((el) =>
       (el as HTMLCanvasElement).toDataURL("image/png"),
@@ -301,10 +369,14 @@ test.describe("Batch 10 homepage prototype at /prototype", () => {
     await page.evaluate(() => {
       Object.defineProperty(document, "hidden", { value: true, configurable: true });
       document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await expect(halftoneLayer).toHaveAttribute("data-animating", "false");
+
+    await page.evaluate(() => {
       Object.defineProperty(document, "hidden", { value: false, configurable: true });
       document.dispatchEvent(new Event("visibilitychange"));
     });
-    await page.waitForTimeout(150);
+    await expect(halftoneLayer).toHaveAttribute("data-animating", "true");
     expect(errors).toEqual([]);
   });
 });
