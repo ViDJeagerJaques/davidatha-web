@@ -104,12 +104,12 @@ function createDustParticles(count: number, width: number, height: number): Dust
     list.push({
       x: Math.random() * width,
       y: Math.random() * height,
-      vx: (Math.random() - 0.5) * 14,
-      vy: (Math.random() - 0.5) * 12 - 2,
-      size: 0.6 + Math.random() * 1.2,
-      alpha: 0.08 + Math.random() * 0.24,
+      vx: (Math.random() - 0.5) * 24,
+      vy: (Math.random() - 0.5) * 20 - 4,
+      size: 0.8 + Math.random() * 1.4,
+      alpha: 0.12 + Math.random() * 0.33,
       phase: Math.random() * Math.PI * 2,
-      useAccent: Math.random() > 0.45,
+      useAccent: Math.random() > 0.42,
     });
   }
   return list;
@@ -343,12 +343,12 @@ export function HalftoneCanvas() {
         const p = dust[i];
         const x = ((p.x + p.vx * time) % width + width) % width;
         const y = ((p.y + p.vy * time) % height + height) % height;
-        const twinkle = 0.65 + 0.35 * Math.sin(time * 1.4 + p.phase);
+        const twinkle = 0.55 + 0.45 * Math.sin(time * 1.8 + p.phase);
         const onLeftBehindText = x < width * 0.46;
         const rawAlpha = p.alpha * twinkle;
         const alpha = onLeftBehindText
-          ? Math.max(0.08, Math.min(0.18, rawAlpha * 0.58))
-          : Math.max(0.08, Math.min(0.32, rawAlpha));
+          ? Math.max(0.08, Math.min(0.2, rawAlpha * 0.52))
+          : Math.max(0.12, Math.min(0.45, rawAlpha));
         const col = p.useAccent ? primary : dark ? text : textMuted;
         context.beginPath();
         context.fillStyle = `rgba(${col.r}, ${col.g}, ${col.b}, ${alpha.toFixed(3)})`;
@@ -364,7 +364,7 @@ export function HalftoneCanvas() {
       const pulse = 1 + Math.sin(time * 0.75) * 0.05;
       const cx = portraitBox.cx;
       const cy = portraitBox.cy;
-      const radius = Math.max(portraitBox.w, portraitBox.h) * 0.85 * pulse;
+      const radius = Math.min(width, height) * 0.42 * pulse;
 
       context.save();
       context.globalCompositeOperation = dark ? "screen" : "multiply";
@@ -373,13 +373,13 @@ export function HalftoneCanvas() {
 
       if (dark) {
         r1.addColorStop(0, `rgba(${primary.r}, ${primary.g}, ${primary.b}, ${Math.min(0.58, 0.42 * g).toFixed(3)})`);
-        r1.addColorStop(0.45, `rgba(${link.r}, ${link.g}, ${link.b}, ${Math.min(0.24, 0.14 * g).toFixed(3)})`);
-        r1.addColorStop(0.85, `rgba(${bg.r}, ${bg.g}, ${bg.b}, 0)`);
+        r1.addColorStop(0.42, `rgba(${link.r}, ${link.g}, ${link.b}, ${Math.min(0.24, 0.14 * g).toFixed(3)})`);
+        r1.addColorStop(0.78, `rgba(${bg.r}, ${bg.g}, ${bg.b}, 0)`);
         r1.addColorStop(1, `rgba(${bg.r}, ${bg.g}, ${bg.b}, 0)`);
       } else {
         r1.addColorStop(0, `rgba(${primary.r}, ${primary.g}, ${primary.b}, ${Math.min(0.2, 0.12 * g).toFixed(3)})`);
-        r1.addColorStop(0.48, `rgba(${primary.r}, ${primary.g}, ${primary.b}, ${Math.min(0.08, 0.05 * g).toFixed(3)})`);
-        r1.addColorStop(0.85, `rgba(${bg.r}, ${bg.g}, ${bg.b}, 0)`);
+        r1.addColorStop(0.45, `rgba(${primary.r}, ${primary.g}, ${primary.b}, ${Math.min(0.08, 0.05 * g).toFixed(3)})`);
+        r1.addColorStop(0.78, `rgba(${bg.r}, ${bg.g}, ${bg.b}, 0)`);
         r1.addColorStop(1, `rgba(${bg.r}, ${bg.g}, ${bg.b}, 0)`);
       }
 
@@ -476,6 +476,9 @@ export function HalftoneCanvas() {
       const maxDot = Math.max(1.6, spacing * 0.46);
       let drawn = 0;
 
+      context.save();
+      context.globalCompositeOperation = "source-over";
+
       for (let i = 0; i < portraitPoints.length; i += 1) {
         const pt = portraitPoints[i];
         const px = portraitBox.cx + pt.nx * portraitBox.w;
@@ -488,7 +491,7 @@ export function HalftoneCanvas() {
           const isHighlight = light > 0.78;
           const col = isHighlight ? text : primary;
           const radius = Math.max(0.7, maxDot * Math.min(1, light));
-          const alpha = isHighlight ? Math.min(0.76, light * 0.78) : Math.min(0.92, light * 0.92);
+          const alpha = isHighlight ? Math.min(0.68, light * 0.68) : Math.min(0.92, light * 0.92);
           context.beginPath();
           context.fillStyle = `rgba(${col.r}, ${col.g}, ${col.b}, ${alpha.toFixed(3)})`;
           context.arc(px, py, radius, 0, Math.PI * 2);
@@ -509,6 +512,8 @@ export function HalftoneCanvas() {
           drawn += 1;
         }
       }
+
+      context.restore();
       return drawn;
     };
 
@@ -575,7 +580,7 @@ export function HalftoneCanvas() {
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       context.setTransform(dpr, 0, 0, dpr, 0, 0);
-      dust = createDustParticles(width < 768 ? 36 : 72, width, height);
+      dust = createDustParticles(width < 768 ? 45 : 108, width, height);
       resamplePortrait();
       renderFrame();
     };
