@@ -5,6 +5,8 @@ import { useCallback, useSyncExternalStore } from "react";
 export const FINE_POINTER_QUERY =
   "(pointer: fine) and (hover: hover) and (prefers-reduced-motion: no-preference)";
 
+export const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+
 export function useMediaQuery(query: string): boolean {
   const subscribe = useCallback(
     (onChange: () => void) => {
@@ -14,5 +16,9 @@ export function useMediaQuery(query: string): boolean {
     },
     [query],
   );
-  return useSyncExternalStore(subscribe, () => window.matchMedia(query).matches, () => false);
+  return useSyncExternalStore(
+    subscribe,
+    () => window.matchMedia(query).matches,
+    () => false,
+  );
 }

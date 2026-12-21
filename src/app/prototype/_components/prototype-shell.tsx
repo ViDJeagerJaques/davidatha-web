@@ -1,17 +1,41 @@
 "use client";
 
-import { MotionConfig, useReducedMotion } from "motion/react";
-import { gsap } from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
-import Lenis from "lenis";
-import { useEffect, useRef, type ReactNode } from "react";
-import { Background } from "./background";
+import dynamic from "next/dynamic";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import { CommandPalette } from "./command-palette";
 import { Navbar, MobileMenuOverlay, useMobileMenu } from "./navbar";
-import { CursorRing } from "./pointer";
-import { FINE_POINTER_QUERY, useMediaQuery } from "./use-media-query";
+import { FINE_POINTER_QUERY, REDUCED_MOTION_QUERY, useMediaQuery } from "./use-media-query";
 import styles from "../prototype.module.css";
 
-const SCROLL_END = "max";
+const LazyMotionEnhancements = dynamic(
+  () => import("./motion-enhancements").then((mod) => mod.MotionEnhancements),
+  { ssr: false },
+);
+
+type CommandPaletteContextValue = {
+  open: boolean;
+  openPalette: () => void;
+  triggerRef: RefObject<HTMLButtonElement | null>;
+};
+
+const CommandPaletteContext = createContext<CommandPaletteContextValue | null>(null);
+
+export function useCommandPalette(): CommandPaletteContextValue {
+  const value = useContext(CommandPaletteContext);
+  if (!value) {
+    throw new Error("useCommandPalette must be used within PrototypeShell");
+  }
+  return value;
+}
 
 type PrototypeShellProps = {
   className?: string;
@@ -21,136 +45,78 @@ type PrototypeShellProps = {
 
 export function PrototypeShell({ className = "", footer, children }: PrototypeShellProps) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const lenisRef = useRef<Lenis | null>(null);
-  const reducedMotion = useReducedMotion();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const restoreSearchFocus = useRef(false);
+  const reducedMotion = useMediaQuery(REDUCED_MOTION_QUERY);
   const finePointer = useMediaQuery(FINE_POINTER_QUERY);
   const menu = useMobileMenu();
+  const enableMotion = finePointer && !reducedMotion;
+  const overlayOpen = menu.open || paletteOpen;
+
+  const openPalette = useCallback(() => {
+    if (menu.open) menu.closeMenu({ restoreFocus: false });
+    setPaletteOpen(true);
+  }, [menu]);
+
+  const closePalette = useCallback(() => {
+    restoreSearchFocus.current = true;
+    setPaletteOpen(false);
+  }, []);
 
   useEffect(() => {
-    const root = rootRef.current;
-    if (!root || reducedMotion !== false) return;
+    if (paletteOpen || !restoreSearchFocus.current) return;
+    restoreSearchFocus.current = false;
+    window.requestAnimationFrame(() => triggerRef.current?.focus());
+  }, [paletteOpen]);
 
-    gsap.registerPlugin(ScrollTrigger);
-    let drive: ((time: number) => void) | null = null;
-    const lenis = finePointer ? new Lenis({ lerp: 0.14, smoothWheel: true, autoRaf: false }) : null;
-    if (lenis) {
-      lenis.on("scroll", ScrollTrigger.update);
-      drive = (time: number) => lenis.raf(time * 1000);
-      gsap.ticker.add(drive);
-      gsap.ticker.lagSmoothing(0);
-      lenisRef.current = lenis;
-    }
-
-    const context = gsap.context(() => {
-      root.querySelectorAll<HTMLElement>("[data-reveal]").forEach((element) => {
-        gsap.fromTo(
-          element,
-          { y: 32, opacity: 0 },
-          {
-            y: 0,
-            opacity: 1,
-            duration: 0.9,
-            ease: "power3.out",
-            scrollTrigger: { trigger: element, start: "top 90%", once: true },
-          },
-        );
-      });
-      root.querySelectorAll<HTMLElement>("[data-line-reveal]").forEach((element) => {
-        gsap.fromTo(
-          element,
-          { yPercent: 110 },
-          {
-            yPercent: 0,
-            duration: 1.1,
-            ease: "power4.out",
-            scrollTrigger: { trigger: element, start: "top 94%", once: true },
-          },
-        );
-      });
-      // Horizontal drift needs margin to stay inside the page, so it only runs on wide screens.
-      gsap.matchMedia(root).add("(min-width: 48rem)", () => {
-        root.querySelectorAll<HTMLElement>("[data-drift]").forEach((element) => {
-          gsap.fromTo(
-            element,
-            { x: 40 },
-            {
-              x: -40,
-              ease: "none",
-              scrollTrigger: { trigger: element, start: "top bottom", end: "bottom top", scrub: 1 },
-            },
-          );
-        });
-      });
-      const grid = root.querySelector<HTMLElement>('[data-parallax="grid"]');
-      if (grid) {
-        gsap.to(grid, {
-          yPercent: 9,
-          ease: "none",
-          scrollTrigger: { trigger: root, start: "top top", end: SCROLL_END, scrub: 1.4 },
-        });
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        if (paletteOpen) {
+          closePalette();
+        } else {
+          openPalette();
+        }
       }
-      const glow = root.querySelector<HTMLElement>('[data-parallax="glow"]');
-      if (glow) {
-        gsap.to(glow, {
-          y: 340,
-          ease: "none",
-          scrollTrigger: { trigger: root, start: "top top", end: SCROLL_END, scrub: 1.2 },
-        });
-      }
-      const title = root.querySelector<HTMLElement>("[data-hero-title]");
-      if (title) {
-        gsap.to(title, {
-          y: -72,
-          ease: "none",
-          scrollTrigger: { trigger: title, start: "top top", end: "bottom top", scrub: 1 },
-        });
-      }
-    }, root);
-
-    document.fonts.ready.then(() => ScrollTrigger.refresh()).catch(() => undefined);
-
-    return () => {
-      context.revert();
-      if (lenis && drive) gsap.ticker.remove(drive);
-      lenis?.destroy();
-      lenisRef.current = null;
     };
-  }, [finePointer, reducedMotion]);
-
-  useEffect(() => {
-    if (!menu.open) return;
-    lenisRef.current?.stop();
-    return () => lenisRef.current?.start();
-  }, [menu.open]);
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [paletteOpen, openPalette, closePalette]);
 
   return (
-    <MotionConfig reducedMotion="user">
+    <CommandPaletteContext.Provider value={{ open: paletteOpen, openPalette, triggerRef }}>
       <div ref={rootRef} className={`${styles.scope} ${styles.root} ${className}`}>
         <a
           href="#prototype-main"
           className={styles.skipLink}
-          inert={menu.open}
-          aria-hidden={menu.open || undefined}
+          inert={overlayOpen}
+          aria-hidden={overlayOpen || undefined}
         >
           Lewati ke konten utama
         </a>
-        <Navbar menu={menu} />
+        <Navbar menu={menu} hidden={paletteOpen} />
         <main
           id="prototype-main"
           tabIndex={-1}
           className={styles.content}
-          inert={menu.open}
-          aria-hidden={menu.open || undefined}
+          inert={overlayOpen}
+          aria-hidden={overlayOpen || undefined}
         >
           {children}
         </main>
-        <div className={styles.content} inert={menu.open} aria-hidden={menu.open || undefined}>
+        <div
+          className={styles.content}
+          inert={overlayOpen}
+          aria-hidden={overlayOpen || undefined}
+        >
           {footer}
         </div>
-        <Background />
-        {finePointer ? <CursorRing /> : null}
+        {enableMotion ? <LazyMotionEnhancements rootRef={rootRef} paused={overlayOpen} /> : null}
         <MobileMenuOverlay menu={menu} />
+        <CommandPalette open={paletteOpen} onClose={closePalette} reducedMotion={reducedMotion} />
       </div>
-    </MotionConfig>
+    </CommandPaletteContext.Provider>
   );
 }

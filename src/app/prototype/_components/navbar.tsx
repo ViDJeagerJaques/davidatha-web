@@ -1,6 +1,5 @@
 "use client";
 
-import { AnimatePresence, motion } from "motion/react";
 import { ChevronDown, Menu, Moon, Sun, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -97,21 +96,13 @@ function ThemeToggle() {
       title={label}
       onClick={() => setTheme(dark ? "light" : "dark")}
     >
-      <span className={styles.themeIcons} aria-hidden="true">
-        <motion.span
-          initial={false}
-          animate={{ opacity: dark ? 1 : 0, scale: dark ? 1 : 0.4, rotate: dark ? 0 : -90 }}
-          transition={{ duration: 0.2, ease: "easeOut" }}
-        >
+      <span className={styles.themeIcons} data-dark={dark ? "true" : "false"} aria-hidden="true">
+        <span className={styles.sunIcon}>
           <Sun />
-        </motion.span>
-        <motion.span
-          initial={false}
-          animate={{ opacity: dark ? 0 : 1, scale: dark ? 0.4 : 1, rotate: dark ? 90 : 0 }}
-          transition={{ duration: 0.2, ease: "easeOut" }}
-        >
+        </span>
+        <span className={styles.moonIcon}>
           <Moon />
-        </motion.span>
+        </span>
       </span>
     </button>
   );
@@ -141,7 +132,9 @@ function NavGroup({ group, pathname }: { group: NavGroup; pathname: string }) {
     if (!open) return;
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target;
-      if (!(target instanceof Node) || !groupRef.current?.contains(target)) setOpen(false);
+      if (!(target instanceof Node) || !groupRef.current?.contains(target)) {
+        setOpen(false);
+      }
     };
     document.addEventListener("pointerdown", onPointerDown);
     return () => document.removeEventListener("pointerdown", onPointerDown);
@@ -151,8 +144,10 @@ function NavGroup({ group, pathname }: { group: NavGroup; pathname: string }) {
     window.clearTimeout(closeTimer.current);
     setOpen(true);
   };
+
   const closeNow = (focusTrigger = false) => {
     window.clearTimeout(closeTimer.current);
+    openedByHover.current = false;
     setOpen(false);
     if (focusTrigger) triggerRef.current?.focus();
   };
@@ -165,7 +160,7 @@ function NavGroup({ group, pathname }: { group: NavGroup; pathname: string }) {
   };
 
   const onGroupKeyDown = (event: KeyboardEvent<HTMLLIElement>) => {
-    if (event.key === "Escape") {
+    if (event.key === "Escape" && open) {
       event.preventDefault();
       closeNow(true);
     }
@@ -185,13 +180,19 @@ function NavGroup({ group, pathname }: { group: NavGroup; pathname: string }) {
       onKeyDown={onGroupKeyDown}
       onPointerEnter={(event) => {
         if (event.pointerType !== "mouse") return;
-        openedByHover.current = true;
+        if (!open) openedByHover.current = true;
         openNow();
       }}
       onPointerLeave={(event) => {
         if (event.pointerType !== "mouse") return;
         window.clearTimeout(closeTimer.current);
-        closeTimer.current = window.setTimeout(() => setOpen(false), 160);
+        closeTimer.current = window.setTimeout(() => {
+          const activeElement = document.activeElement;
+          if (activeElement instanceof Node && groupRef.current?.contains(activeElement)) {
+            return;
+          }
+          setOpen(false);
+        }, 160);
       }}
     >
       <button
@@ -202,9 +203,17 @@ function NavGroup({ group, pathname }: { group: NavGroup; pathname: string }) {
         aria-controls={panelId}
         data-active={active}
         onClick={() => {
-          if (!open) return openNow();
-          if (openedByHover.current) firstItemRef.current?.focus();
-          else closeNow();
+          if (!open) {
+            openedByHover.current = false;
+            openNow();
+            return;
+          }
+          if (openedByHover.current) {
+            openedByHover.current = false;
+            firstItemRef.current?.focus();
+          } else {
+            closeNow();
+          }
         }}
         onKeyDown={onTriggerKeyDown}
       >
@@ -212,32 +221,24 @@ function NavGroup({ group, pathname }: { group: NavGroup; pathname: string }) {
         <span>{group.label}</span>
         <ChevronDown className={styles.chevron} aria-hidden="true" strokeWidth={1.75} />
       </button>
-      <AnimatePresence>
-        {open ? (
-          <motion.ul
-            id={panelId}
-            className={styles.dropdown}
-            initial={{ opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.16, ease: "easeOut" }}
-          >
-            {items.map((item, index) => (
-              <li key={item.id}>
-                <Link
-                  ref={index === 0 ? firstItemRef : undefined}
-                  href={item.href}
-                  className={styles.item}
-                  aria-current={isNavItemActive(pathname, item) ? "page" : undefined}
-                >
-                  <span>{item.label}</span>
-                  <span className={styles.marker} aria-hidden="true" />
-                </Link>
-              </li>
-            ))}
-          </motion.ul>
-        ) : null}
-      </AnimatePresence>
+      {open ? (
+        <ul id={panelId} className={styles.dropdown} data-open="true">
+          {items.map((item, index) => (
+            <li key={item.id}>
+              <Link
+                ref={index === 0 ? firstItemRef : undefined}
+                href={item.href}
+                className={styles.item}
+                aria-current={isNavItemActive(pathname, item) ? "page" : undefined}
+                onClick={() => closeNow()}
+              >
+                <span>{item.label}</span>
+                <span className={styles.marker} aria-hidden="true" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </li>
   );
 }
@@ -253,17 +254,17 @@ function SoonGroup({ label }: { label: string }) {
   );
 }
 
-export function Navbar({ menu }: { menu: MobileMenuController }) {
-  const pathname = usePathname() ?? "/";
-  const navPath = pathname === "/prototype" ? "/" : pathname;
+export function Navbar({ menu, hidden = false }: { menu: MobileMenuController; hidden?: boolean }) {
+  const pathname = usePathname() ?? "";
   const scrolled = useSyncExternalStore(subscribeScrolled, clientScrolled, serverScrolled);
+  const blocked = menu.open || hidden;
 
   return (
     <header
       className={styles.navbar}
       data-scrolled={scrolled}
-      inert={menu.open}
-      aria-hidden={menu.open || undefined}
+      inert={blocked}
+      aria-hidden={blocked || undefined}
     >
       <div className={`${styles.navbarInner} ${layout.container}`}>
         <div className={styles.brandZone}>
@@ -278,7 +279,7 @@ export function Navbar({ menu }: { menu: MobileMenuController }) {
           <ul className={styles.navGroups}>
             {PUBLIC_NAV_GROUPS.map((group) =>
               group.items.some((item) => item.active && item.href) ? (
-                <NavGroup key={group.id} group={group} pathname={navPath} />
+                <NavGroup key={group.id} group={group} pathname={pathname} />
               ) : (
                 <SoonGroup key={group.id} label={group.label} />
               ),
@@ -305,24 +306,27 @@ export function Navbar({ menu }: { menu: MobileMenuController }) {
 }
 
 export function MobileMenuOverlay({ menu }: { menu: MobileMenuController }) {
-  const pathname = usePathname() ?? "/";
-  const navPath = pathname === "/prototype" ? "/" : pathname;
+  const pathname = usePathname() ?? "";
   const panelRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const [expanded, setExpanded] = useState<Record<string, boolean>>(() => ({ home: true }));
 
   useEffect(() => {
-    if (menu.open) closeButtonRef.current?.focus();
+    if (!menu.open) return;
+    closeButtonRef.current?.focus();
   }, [menu.open]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!menu.open) return;
     if (event.key === "Escape") {
       event.preventDefault();
       menu.closeMenu();
       return;
     }
     if (event.key !== "Tab") return;
-    const focusable = panelRef.current?.querySelectorAll<HTMLElement>("a[href], button:not([disabled])");
+    const focusable = panelRef.current?.querySelectorAll<HTMLElement>(
+      "a[href], button:not([disabled])",
+    );
     if (!focusable?.length) return;
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
@@ -337,95 +341,93 @@ export function MobileMenuOverlay({ menu }: { menu: MobileMenuController }) {
     }
   };
 
+  if (!menu.open) return null;
+
   return (
-    <AnimatePresence>
-      {menu.open ? (
-        <motion.div
-          ref={panelRef}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Menu navigasi"
-          className={`${styles.overlay} ${layout.scope}`}
-          onKeyDown={onKeyDown}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.2, ease: "easeOut" }}
-        >
-          <div className={layout.container}>
-            <div className={styles.overlayHeader}>
-              <span className={styles.overlayIdentity}>
-                <MonogramMark />
-                <span>David Atha</span>
-              </span>
-              <button
-                ref={closeButtonRef}
-                type="button"
-                className={styles.closeButton}
-                onClick={() => menu.closeMenu()}
-              >
-                <X aria-hidden="true" />
-                Tutup menu
-              </button>
-            </div>
-            <nav id="prototype-mobile-navigation" aria-label="Navigasi utama mobile">
-              <ul className={styles.overlayNav}>
-                {PUBLIC_NAV_GROUPS.map((group) => {
-                  const items = activeItems(group);
-                  const isOpen = expanded[group.id] ?? false;
-                  const panelId = `prototype-mobile-group-${group.id}`;
-                  if (items.length === 0) {
-                    return (
-                      <li key={group.id} className={styles.overlaySoon}>
-                        <span>{group.label}</span>
-                        <span className={layout.badge}>Segera</span>
-                      </li>
-                    );
-                  }
-                  return (
-                    <li key={group.id}>
-                      <button
-                        type="button"
-                        className={styles.overlayTrigger}
-                        aria-expanded={isOpen}
-                        aria-controls={panelId}
-                        onClick={() => setExpanded((previous) => ({ ...previous, [group.id]: !isOpen }))}
-                      >
-                        <span>{group.label}</span>
-                        <ChevronDown
-                          className={styles.chevron}
-                          aria-hidden="true"
-                          strokeWidth={1.75}
-                          style={{ rotate: isOpen ? "180deg" : undefined }}
-                        />
-                      </button>
-                      {isOpen ? (
-                        <ul id={panelId} className={styles.overlayItems}>
-                          {items.map((item) => {
-                            const current = isNavItemActive(navPath, item);
-                            return (
-                              <li key={item.id}>
-                                <Link
-                                  href={item.href}
-                                  className={styles.overlayItem}
-                                  aria-current={current ? "page" : undefined}
-                                >
-                                  <span className={styles.marker} aria-hidden="true" />
-                                  {item.label}
-                                </Link>
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      ) : null}
-                    </li>
-                  );
-                })}
-              </ul>
-            </nav>
-          </div>
-        </motion.div>
-      ) : null}
-    </AnimatePresence>
+    <div
+      ref={panelRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Menu navigasi"
+      className={`${styles.overlay} ${layout.scope}`}
+      data-open="true"
+      onKeyDown={onKeyDown}
+    >
+      <div className={layout.container}>
+        <div className={styles.overlayHeader}>
+          <span className={styles.overlayIdentity}>
+            <MonogramMark />
+            <span>David Atha</span>
+          </span>
+          <button
+            ref={closeButtonRef}
+            type="button"
+            className={styles.closeButton}
+            onClick={() => menu.closeMenu()}
+          >
+            <X aria-hidden="true" />
+            Tutup menu
+          </button>
+        </div>
+        <nav id="prototype-mobile-navigation" aria-label="Navigasi utama mobile">
+          <ul className={styles.overlayNav}>
+            {PUBLIC_NAV_GROUPS.map((group) => {
+              const items = activeItems(group);
+              const isOpen = expanded[group.id] ?? false;
+              const panelId = `prototype-mobile-group-${group.id}`;
+              if (items.length === 0) {
+                return (
+                  <li key={group.id} className={styles.overlaySoon}>
+                    <span>{group.label}</span>
+                    <span className={layout.badge}>Segera</span>
+                  </li>
+                );
+              }
+              return (
+                <li key={group.id}>
+                  <button
+                    type="button"
+                    className={styles.overlayTrigger}
+                    aria-expanded={isOpen}
+                    aria-controls={panelId}
+                    onClick={() =>
+                      setExpanded((previous) => ({ ...previous, [group.id]: !isOpen }))
+                    }
+                  >
+                    <span>{group.label}</span>
+                    <ChevronDown
+                      className={styles.chevron}
+                      aria-hidden="true"
+                      strokeWidth={1.75}
+                      style={{ rotate: isOpen ? "180deg" : undefined }}
+                    />
+                  </button>
+                  {isOpen ? (
+                    <ul id={panelId} className={styles.overlayItems}>
+                      {items.map((item) => {
+                        const current = isNavItemActive(pathname, item);
+                        return (
+                          <li key={item.id}>
+                            <Link
+                              href={item.href}
+                              className={styles.overlayItem}
+                              aria-current={current ? "page" : undefined}
+                              onClick={() => menu.closeMenu({ restoreFocus: false })}
+                            >
+                              <span className={styles.marker} aria-hidden="true" />
+                              {item.label}
+                            </Link>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+      </div>
+    </div>
   );
 }

@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import { PrototypeShell } from "./_components/prototype-shell";
 import {
+  AboutMe,
   Closing,
   Hero,
-  NowBrief,
-  ProfileBrief,
+  LatestActivity,
   PrototypeFooter,
   SelectedProjects,
 } from "./_components/sections";
@@ -23,9 +23,9 @@ export default function PrototypePage() {
       footer={<PrototypeFooter />}
     >
       <Hero />
+      <LatestActivity />
+      <AboutMe />
       <SelectedProjects />
-      <ProfileBrief />
-      <NowBrief />
       <Closing />
     </PrototypeShell>
   );

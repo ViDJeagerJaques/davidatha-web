@@ -142,3 +142,47 @@ Prototype ini sengaja berbeda dari beberapa keputusan yang disetujui. Perbedaann
 5. **Ikon.** Lucide terpasang sebagai kandidat kondisional.
 
 - **Persetujuan yang masih diperlukan:** review pemilik atas Draft PR. Merge dan deployment production adalah persetujuan terpisah.
+
+## 13. Perbaikan Ronde 2 (PR #35)
+
+- **Branch:** `codex-independent/batch-10-homepage-prototype`
+- **Base (`main`):** `70fbe53a6b2e99a452c7ff85b460280438aa0383`
+- **Head sebelum ronde 2:** `b587d3323024f8f3347a9627f28b8fe79fd919e6`
+
+### Ringkasan perubahan
+
+1. **Hero tenang & skala auto-fit:** Tata letak dua kolom di tengah layar (`clamp` terukur untuk 320px, 390px, 1280px, dan 1440px). Kiri menampilkan label mono `HI, THIS IS ME`, subbaris `David Atha. What are you gonna do?`, judul besar `David Atha.` dengan titik cobalt, pernyataan, dan tombol `Lihat proyek` (`/portfolio/projects`) serta `Tentang David` (`/profile`). Kanan menampilkan area foto tanpa bingkai, tanpa nametag, dan tanpa lanyard. Karena **foto asli pemilik belum tersedia di repository**, digunakan placeholder inisial `DA` yang menyatu dengan halftone.
+2. **Kotak pencarian & Command Palette `Ctrl + K`:** Kotak ramping di tengah atas hero (`Cari halaman atau ketik perintah...` + `Ctrl + K`). Dapat dibuka lewat klik/tap (termasuk 390px) atau `Ctrl+K` / `Cmd+K`. Hanya memuat tujuan aktif di halaman ini (`Latest Activity`, `About Me`, `Proyek Pilihan`, `Mari terhubung`) dan route publik aktif dari `navigation.ts`. Mendukung pencarian ketik, panah atas/bawah, `Enter`, dan `Escape` dengan pengembalian fokus ke kotak pencarian.
+3. **Halftone cobalt interaktif (Canvas + CSS fallback):** Menggunakan `<canvas>` ringan (DPR maks 2, satu lintasan gambar per frame) dengan fallback statis `radial-gradient` CSS. Memakai token `--pde-primary` (light) dan `--pde-link` (dark). Pola gelombang terkonsentrasi di kanan/belakang area foto agar sisi teks tetap bersih. Di desktop pointer halus, titik sekitar cursor membesar pelan dan kembali halus; `rAF` berhenti otomatis saat stabil dan saat tab tersembunyi (`visibilitychange`). Statis pada perangkat sentuh/HP dan `prefers-reduced-motion: reduce`. Lapisan grain, grid, dan glow lama dihapus (`background.tsx` dihapus).
+4. **Urutan section:** Hero → `Latest Activity` (keadaan kosong jujur: *"Belum ada aktivitas terbaru"*) → `About Me` → `Proyek Pilihan` (contoh) → `Mari terhubung` → Footer.
+5. **Empat kelemahan wajib diperbaiki:**
+   - **Dropdown tetap terbuka saat fokus di dalam:** `onPointerLeave` kini memeriksa `groupRef.current?.contains(document.activeElement)` sebelum menutup. `Escape` menutup dan mengembalikan fokus ke tombol pembuka; `Tab` keluar menutup dropdown.
+   - **Status aktif `Home` di `/prototype`:** Pemetaan `pathname === "/prototype" ? "/" : pathname` dihapus sehingga `Home` tidak lagi ditandai aktif (`aria-current` / `data-active="true"`) di route sandbox `/prototype`.
+   - **Elemen tertutup/keluar tidak menangkap fokus atau klik:** Dropdown, overlay menu mobile, dan command palette dirender kondisional (`{open ? ... : null}`) dengan animasi masuk `@keyframes`, sehingga elemen tertutup langsung keluar dari DOM dan tidak dapat menerima `Tab` atau klik. (Alasan pembaruan test lama: test Ronde 1 mengharapkan `Home` memiliki `aria-current="page"` di `/prototype`, yang memang salah menurut syarat perbaikan Ronde 2.)
+   - **Pemisahan beban motion:** Import statis `motion/react`, `gsap`, `ScrollTrigger`, dan `lenis` dihapus dari shell awal. `motion-enhancements.tsx` dimuat malas lewat `next/dynamic` (`ssr: false`) hanya pada perangkat pointer halus tanpa `prefers-reduced-motion: reduce`.
+
+### Ukuran chunk `/prototype.html` (sebelum vs sesudah)
+
+| Metrik | Sebelum (`b587d33`) | Sesudah (Ronde 2) | Selisih |
+|---|---|---|---|
+| Script awal di `/prototype.html` | 10 file | 9 file | −1 file |
+| Total raw awal | 853.705 byte | 619.116 byte | −234.589 byte (−27,5%) |
+| Total gzip awal | 281.535 byte | 193.603 byte | −87.932 byte (−31,2%) |
+| Chunk `gsap/ScrollTrigger` + `lenis` | 209.050 byte raw / 75.806 byte gzip (di HTML awal) | `0tznpg8kz9dsn.js`: 185.639 byte raw / 67.588 byte gzip (`inInitialHtml: false`) | Dipindah ke lazy chunk |
+
+### Hasil verifikasi Ronde 2
+
+- `pnpm lint`: **PASS** (exit 0)
+- `pnpm typecheck`: **PASS** (exit 0)
+- `pnpm test`: **PASS** (`21 passed (21)` files, `85 passed (85)` tests)
+- `pnpm test:integration`: **PASS** (exit 0 — `1 passed | 10 skipped (11)` files, `1 passed | 20 skipped (21)` tests; suite DB-gated dilewati karena `TASK010_PG_BIN` tidak disetel di sesi ini)
+- `pnpm build`: **PASS** (exit 0 — `/prototype` prerender statis)
+- `git diff --check`: **PASS** (exit 0)
+- `pnpm test:e2e tests/e2e/prototype.spec.ts`: **PASS** (`10 passed (42.6s)` — desktop 7 grup & tanpa `aria-current` salah pada `Home`, dropdown focus/Escape/Tab-out, `Ctrl+K` search/arrows/Enter/Escape/focus-restore, urutan `Latest Activity` → `About Me`, navbar scroll surface, toggle light/dark, mobile 390px menu & `Ctrl+K`, overflow & posisi hero di 320/390/1280/1440px, reduced motion statis, dan motion aktif + halftone canvas bereaksi pada pointer + `visibilitychange` tanpa error)
+
+### Catatan & batasan
+
+- Foto asli pemilik belum ada di repo, sehingga masih memakai placeholder inisial `DA`.
+- Sebagian teks proyek tetap diberi label contoh.
+- Integration test yang bergantung pada PostgreSQL terisolasi lokal (`TASK010_PG_BIN`) berstatus skipped pada sesi ini.
+- Uji manual pada perangkat sentuh fisik, screen reader sungguhan, Safari, dan Firefox belum dilakukan (uji otomatis di Chromium).

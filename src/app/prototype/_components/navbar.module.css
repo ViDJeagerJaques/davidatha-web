@@ -14,10 +14,10 @@
 }
 
 .navbar[data-scrolled="true"] {
-  background: color-mix(in srgb, var(--pde-surface) 80%, transparent);
+  background: color-mix(in srgb, var(--pde-surface) 84%, transparent);
   border-bottom-color: var(--pde-border-subtle);
-  -webkit-backdrop-filter: blur(18px) saturate(1.5);
-  backdrop-filter: blur(18px) saturate(1.5);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
 }
 
 .navbarInner {
@@ -145,6 +145,26 @@
   cursor: default;
 }
 
+@keyframes protoDropdownEnter {
+  from {
+    opacity: 0;
+    transform: translateY(-0.375rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes protoOverlayEnter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .dropdown {
   position: absolute;
   top: calc(100% + 0.5rem);
@@ -158,6 +178,7 @@
   border: 1px solid var(--pde-border-subtle);
   border-radius: 0.5rem;
   box-shadow: var(--pde-shadow-overlay);
+  animation: protoDropdownEnter 150ms var(--proto-ease) both;
 }
 
 .item {
@@ -211,10 +232,39 @@
   height: 1.25rem;
 }
 
-.themeIcons > span {
+.sunIcon,
+.moonIcon {
   position: absolute;
   inset: 0;
   display: block;
+  transition:
+    opacity 180ms ease-out,
+    scale 180ms ease-out,
+    rotate 180ms ease-out;
+}
+
+.themeIcons[data-dark="true"] .sunIcon {
+  opacity: 1;
+  scale: 1;
+  rotate: 0deg;
+}
+
+.themeIcons[data-dark="true"] .moonIcon {
+  opacity: 0;
+  scale: 0.4;
+  rotate: 90deg;
+}
+
+.themeIcons[data-dark="false"] .sunIcon {
+  opacity: 0;
+  scale: 0.4;
+  rotate: -90deg;
+}
+
+.themeIcons[data-dark="false"] .moonIcon {
+  opacity: 1;
+  scale: 1;
+  rotate: 0deg;
 }
 
 .menuButton {
@@ -242,7 +292,6 @@
   }
 }
 
-/* Full-screen mobile menu */
 .overlay {
   position: fixed;
   inset: 0;
@@ -252,6 +301,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   background: var(--pde-canvas);
+  animation: protoOverlayEnter 180ms var(--proto-ease) both;
 }
 
 .overlayHeader {
