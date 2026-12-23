@@ -30,6 +30,18 @@
   overflow-x: clip;
 }
 
+.root[data-dot-cursor="true"],
+.root[data-dot-cursor="true"] a,
+.root[data-dot-cursor="true"] button {
+  cursor: none;
+}
+
+.root[data-dot-cursor="true"] input,
+.root[data-dot-cursor="true"] textarea,
+.root[data-dot-cursor="true"] select {
+  cursor: auto;
+}
+
 :global(html):has(.root) {
   scroll-padding-top: 5.5rem;
 }

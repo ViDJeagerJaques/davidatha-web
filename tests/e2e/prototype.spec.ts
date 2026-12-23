@@ -341,7 +341,8 @@ test.describe("Batch 10 homepage prototype at /prototype", () => {
     for (const element of await cards.all()) await expect(element).toHaveCSS("opacity", "1");
 
     await page.mouse.move(900, 420);
-    await expect(page.locator("[data-cursor-ring]")).toHaveCount(0);
+    await expect(page.locator("[data-cursor-trail]")).toHaveCount(0);
+    await expect(page.locator("[data-cursor-label]")).toHaveCount(0);
     await expect(page.locator("html")).not.toHaveClass(/lenis/);
   });
 
@@ -362,7 +363,15 @@ test.describe("Batch 10 homepage prototype at /prototype", () => {
     await expect(halftoneLayer).toHaveCSS("pointer-events", "none");
     await expect(halftoneLayer).toHaveCSS("z-index", "0");
     await expect(page.locator("html")).toHaveClass(/lenis/);
-    await expect(page.locator("[data-cursor-ring]")).toHaveCount(1);
+    await expect(page.locator("[data-cursor-trail]")).toHaveCount(1);
+    await expect(page.locator("[data-cursor-ring]")).toHaveCount(0);
+    await expect(page.locator("[data-cursor-label]")).toHaveCount(0);
+
+    const activityCard = page.locator("#latest-activity [data-card-reveal]");
+    await expect(activityCard).toHaveCSS("opacity", "0");
+
+    await page.mouse.move(620, 420, { steps: 6 });
+    await expect(page.locator("[data-cursor-trail]")).toHaveAttribute("data-visible", "true");
 
     const firstPreset = await halftoneLayer.getAttribute("data-portrait-name");
     expect(["Bust", "DA", "Emblem"]).toContain(firstPreset);
@@ -374,6 +383,7 @@ test.describe("Batch 10 homepage prototype at /prototype", () => {
     await expect
       .poll(async () => Number(await halftoneLayer.getAttribute("data-hero-fade")))
       .toBe(0);
+    await expect(activityCard).toHaveCSS("opacity", "1", { timeout: 4000 });
     await page.evaluate(() => window.scrollTo(0, 0));
 
     await page.evaluate(() => {

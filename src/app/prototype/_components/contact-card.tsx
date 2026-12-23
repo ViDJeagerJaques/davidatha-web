@@ -62,7 +62,6 @@ export function ContactCard() {
             type="button"
             className={`${styles.button} ${styles.buttonPrimary}`}
             onClick={handleCopyEmail}
-            data-cursor-label="Salin"
           >
             {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
             <span>{copied ? "Email disalin" : "Salin Email"}</span>
@@ -72,7 +71,6 @@ export function ContactCard() {
             target="_blank"
             rel="noopener noreferrer"
             className={`${styles.button} ${styles.buttonSecondary}`}
-            data-cursor-label="Lihat"
           >
             <span>GitHub</span>
             <ArrowUpRight aria-hidden="true" />
@@ -80,7 +78,6 @@ export function ContactCard() {
           <Link
             href="/contact"
             className={`${styles.button} ${styles.buttonSecondary}`}
-            data-cursor-label="Lihat"
           >
             <span>Kirim pesan</span>
           </Link>

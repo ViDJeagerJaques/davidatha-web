@@ -1,88 +1,12 @@
 .cursor {
   position: fixed;
-  top: 0;
-  left: 0;
+  inset: 0;
   z-index: 70;
   pointer-events: none;
-  will-change: transform;
 }
 
-.ringLayer,
-.dotLayer {
-  position: absolute;
-  top: 0;
-  left: 0;
+.canvas {
   display: block;
-  width: 0;
-  height: 0;
-}
-
-.ring,
-.dot {
-  position: absolute;
-  opacity: 0;
-  transition:
-    opacity 180ms ease,
-    width 220ms cubic-bezier(0.22, 1, 0.36, 1),
-    height 220ms cubic-bezier(0.22, 1, 0.36, 1),
-    top 220ms cubic-bezier(0.22, 1, 0.36, 1),
-    left 220ms cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 200ms ease,
-    border-color 200ms ease;
-}
-
-.ring {
-  display: grid;
-  place-items: center;
-  top: -1rem;
-  left: -1rem;
-  width: 2rem;
-  height: 2rem;
-  border-radius: 999px;
-  border: 1.5px solid var(--pde-primary);
-  background: transparent;
-}
-
-.label {
-  font-family: var(--font-proto-mono), ui-monospace, "SFMono-Regular", Consolas, monospace;
-  font-size: 0.625rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--pde-on-primary);
-  white-space: nowrap;
-}
-
-.dot {
-  top: -0.15625rem;
-  left: -0.15625rem;
-  width: 0.3125rem;
-  height: 0.3125rem;
-  border-radius: 50%;
-  background: var(--pde-primary);
-}
-
-.cursor[data-visible="true"] .ring,
-.cursor[data-visible="true"] .dot {
-  opacity: 1;
-}
-
-.cursor[data-active="true"] .ring {
-  top: -1.5rem;
-  left: -1.5rem;
-  width: 3rem;
-  height: 3rem;
-}
-
-.cursor[data-labeled="true"] .ring {
-  top: -1.125rem;
-  left: -2rem;
-  width: 4rem;
-  height: 2.25rem;
-  background: var(--pde-primary);
-  border-color: var(--pde-primary);
-}
-
-.cursor[data-labeled="true"] .dot {
-  opacity: 0;
+  width: 100%;
+  height: 100%;
 }

@@ -33,7 +33,7 @@ export function LatestActivity() {
                 aktivitas, tanggal, atau angka contoh yang dikarang.
               </p>
             </div>
-            <Link href="/now" className={styles.textLink} data-cursor-label="Lihat">
+            <Link href="/now" className={styles.textLink}>
               Baca Now
               <ArrowRight aria-hidden="true" />
             </Link>
@@ -81,7 +81,7 @@ export function AboutMe() {
                   ),
                 )}
               </div>
-              <Link href="/profile" className={styles.textLink} data-cursor-label="Lihat">
+              <Link href="/profile" className={styles.textLink}>
                 Buka profil
                 <ArrowRight aria-hidden="true" />
               </Link>
@@ -131,7 +131,7 @@ export function SelectedProjects() {
             <h2 className={`${styles.display} ${styles.headingLg}`} data-section-parallax>
               Proyek Pilihan
             </h2>
-            <Link href="/portfolio/projects" className={styles.textLink} data-cursor-label="Lihat">
+            <Link href="/portfolio/projects" className={styles.textLink}>
               Semua proyek
               <ArrowRight aria-hidden="true" />
             </Link>
@@ -141,7 +141,7 @@ export function SelectedProjects() {
               { num: "01", title: "POS Minimarket Kampus", meta: "Contoh teks" },
               { num: "02", title: "Personal Digital Ecosystem", meta: "Contoh teks" },
             ].map((project) => (
-              <li key={project.title} className={styles.project} data-cursor-label="Lihat">
+              <li key={project.title} className={styles.project}>
                 <span className={`${styles.mono} ${styles.muted} ${styles.projectNum}`}>
                   {project.num}
                 </span>
@@ -185,7 +185,7 @@ export function PrototypeFooter() {
     <footer className={styles.footer}>
       <div className={`${styles.container} ${styles.footerInner}`}>
         <p>Prototype homepage · foto asli belum dimasukkan · sebagian teks masih contoh</p>
-        <Link href="/" className={styles.textLink} data-cursor-label="Lihat">
+        <Link href="/" className={styles.textLink}>
           Kembali ke beranda
         </Link>
       </div>

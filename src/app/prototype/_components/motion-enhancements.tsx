@@ -3,7 +3,6 @@
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Lenis from "lenis";
-import { MotionConfig } from "motion/react";
 import { useEffect, useRef, type RefObject } from "react";
 import { CursorRing } from "./pointer";
 
@@ -30,26 +29,60 @@ export function MotionEnhancements({ rootRef, paused }: MotionEnhancementsProps)
     lenisRef.current = lenis;
 
     const context = gsap.context(() => {
-      root.querySelectorAll<HTMLElement>("[data-card-reveal]").forEach((element) => {
-        gsap.fromTo(
-          element,
-          { y: 28, opacity: 0 },
-          {
-            y: 0,
-            opacity: 1,
-            duration: 0.72,
-            ease: "power3.out",
-            scrollTrigger: { trigger: element, start: "top 92%", once: true },
-          },
+      root.querySelectorAll<HTMLElement>("[data-card-reveal]").forEach((card) => {
+        gsap.set(card, {
+          opacity: 0,
+          y: 48,
+          scale: 0.98,
+          filter: "blur(4px)",
+        });
+
+        const children = Array.from(card.children).filter(
+          (node): node is HTMLElement => node instanceof HTMLElement,
         );
+        if (children.length > 0) {
+          gsap.set(children, { opacity: 0, y: 18 });
+        }
+
+        const timeline = gsap.timeline({
+          scrollTrigger: {
+            trigger: card,
+            start: "top 85%",
+            once: true,
+          },
+        });
+
+        timeline.to(card, {
+          opacity: 1,
+          y: 0,
+          scale: 1,
+          filter: "blur(0px)",
+          duration: 0.9,
+          ease: "power3.out",
+          clearProps: "filter",
+        });
+
+        if (children.length > 0) {
+          timeline.to(
+            children,
+            {
+              opacity: 1,
+              y: 0,
+              duration: 0.65,
+              ease: "power3.out",
+              stagger: 0.08,
+            },
+            "-=0.68",
+          );
+        }
       });
 
       root.querySelectorAll<HTMLElement>("[data-section-parallax]").forEach((element) => {
         gsap.fromTo(
           element,
-          { y: 12 },
+          { y: 14 },
           {
-            y: -12,
+            y: -14,
             ease: "none",
             scrollTrigger: {
               trigger: element,
@@ -57,20 +90,6 @@ export function MotionEnhancements({ rootRef, paused }: MotionEnhancementsProps)
               end: "bottom top",
               scrub: 0.8,
             },
-          },
-        );
-      });
-
-      root.querySelectorAll<HTMLElement>("[data-reveal]").forEach((element) => {
-        gsap.fromTo(
-          element,
-          { y: 20, opacity: 0 },
-          {
-            y: 0,
-            opacity: 1,
-            duration: 0.7,
-            ease: "power3.out",
-            scrollTrigger: { trigger: element, start: "top 92%", once: true },
           },
         );
       });
@@ -83,7 +102,7 @@ export function MotionEnhancements({ rootRef, paused }: MotionEnhancementsProps)
             yPercent: 0,
             duration: 0.9,
             ease: "power4.out",
-            scrollTrigger: { trigger: element, start: "top 94%", once: true },
+            scrollTrigger: { trigger: element, start: "top 90%", once: true },
           },
         );
       });
@@ -128,9 +147,5 @@ export function MotionEnhancements({ rootRef, paused }: MotionEnhancementsProps)
     else lenisRef.current?.start();
   }, [paused]);
 
-  return (
-    <MotionConfig reducedMotion="user">
-      <CursorRing />
-    </MotionConfig>
-  );
+  return <CursorRing />;
 }
