@@ -190,8 +190,10 @@
 }
 
 .halftoneLayer {
-  position: absolute;
+  position: fixed;
   inset: 0;
+  width: 100vw;
+  height: 100vh;
   z-index: 0;
   overflow: hidden;
   pointer-events: none;
@@ -430,8 +432,20 @@
 
 .section {
   position: relative;
-  padding-block: clamp(4.5rem, 10vw, 8rem);
-  border-top: 1px solid var(--pde-border-subtle);
+  padding-block: clamp(1.5rem, 3.5vw, 2.5rem);
+}
+
+.sectionCard {
+  border: 1px solid color-mix(in srgb, var(--pde-text) 14%, transparent);
+  border-radius: 16px;
+  background: light-dark(
+    color-mix(in srgb, var(--pde-raised) 78%, transparent),
+    color-mix(in srgb, var(--pde-canvas) 72%, transparent)
+  );
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  padding: clamp(1.75rem, 4vw, 3rem);
+  box-shadow: var(--pde-shadow-raised);
 }
 
 .sectionHead {

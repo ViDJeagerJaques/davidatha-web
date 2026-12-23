@@ -213,6 +213,11 @@ test.describe("Batch 10 homepage prototype at /prototype", () => {
     expect(aboutIndex).toBe(activityIndex + 1);
     await expect(page.getByRole("heading", { name: "Belum ada aktivitas terbaru" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Tentang David" })).toBeVisible();
+
+    const cardRadius = await page
+      .locator("#latest-activity > div > div")
+      .evaluate((el) => getComputedStyle(el).borderRadius);
+    expect(cardRadius).toBe("16px");
   });
 
   test("navbar is transparent over the hero and gains a surface after scrolling", async ({ page }) => {
@@ -330,7 +335,7 @@ test.describe("Batch 10 homepage prototype at /prototype", () => {
     await expect(page.locator("html")).not.toHaveClass(/lenis/);
   });
 
-  test("default motion path enables Lenis, breathing interactive halftone, DA halftone canvas, cursor ring, and pauses when tab is hidden", async ({
+  test("default motion path keeps fixed canvas behind UI, fades hero wave/portrait on scroll, auto-cycles presets, and pauses when tab is hidden", async ({
     page,
   }) => {
     const errors: string[] = [];
@@ -343,26 +348,23 @@ test.describe("Batch 10 homepage prototype at /prototype", () => {
     const halftoneLayer = page.locator("[data-halftone-layer]");
     await expect(halftoneLayer).toHaveAttribute("data-interactive", "true");
     await expect(halftoneLayer).toHaveAttribute("data-animating", "true");
+    await expect(halftoneLayer).toHaveCSS("position", "fixed");
+    await expect(halftoneLayer).toHaveCSS("pointer-events", "none");
+    await expect(halftoneLayer).toHaveCSS("z-index", "0");
     await expect(page.locator("html")).toHaveClass(/lenis/);
     await expect(page.locator("[data-cursor-ring]")).toHaveCount(1);
 
-    const canvas = page.locator("[data-halftone-canvas]");
-    const canvasSize = await canvas.evaluate((el) => ({
-      width: (el as HTMLCanvasElement).width,
-      height: (el as HTMLCanvasElement).height,
-    }));
-    expect(canvasSize.width).toBeGreaterThan(0);
-    expect(canvasSize.height).toBeGreaterThan(0);
-    const beforeFrame = await canvas.evaluate((el) =>
-      (el as HTMLCanvasElement).toDataURL("image/png"),
-    );
+    const firstPreset = await halftoneLayer.getAttribute("data-portrait-name");
+    expect(["Bust", "DA", "Emblem"]).toContain(firstPreset);
+    await expect
+      .poll(async () => halftoneLayer.getAttribute("data-portrait-name"), { timeout: 5500 })
+      .not.toBe(firstPreset);
 
-    await page.mouse.move(1050, 620, { steps: 6 });
-    await page.waitForTimeout(260);
-    const afterMoveFrame = await canvas.evaluate((el) =>
-      (el as HTMLCanvasElement).toDataURL("image/png"),
-    );
-    expect(afterMoveFrame).not.toBe(beforeFrame);
+    await page.evaluate(() => window.scrollTo(0, 1200));
+    await expect
+      .poll(async () => Number(await halftoneLayer.getAttribute("data-hero-fade")))
+      .toBe(0);
+    await page.evaluate(() => window.scrollTo(0, 0));
 
     await page.evaluate(() => {
       Object.defineProperty(document, "hidden", { value: true, configurable: true });
@@ -378,7 +380,7 @@ test.describe("Batch 10 homepage prototype at /prototype", () => {
     expect(errors).toEqual([]);
   });
 
-  test("Studio Controls popover opens from Monitor icon next to theme toggle, updates canvas, pauses/plays, uploads/resets local photo, and avoids overflow on 320px/390px", async ({
+  test("Studio Controls are hidden from ordinary visitors and available in dev mode via ?studio=1", async ({
     page,
   }) => {
     await page.emulateMedia({ colorScheme: "dark" });
@@ -386,6 +388,9 @@ test.describe("Batch 10 homepage prototype at /prototype", () => {
     await page.goto(PROTOTYPE);
 
     const banner = page.getByRole("banner");
+    await expect(banner.getByRole("button", { name: "Studio Controls" })).toHaveCount(0);
+
+    await page.goto(`${PROTOTYPE}?studio=1`);
     const themeBtn = banner.getByRole("button", { name: /^Ganti ke mode/ });
     const monitorBtn = banner.getByRole("button", { name: "Studio Controls" });
     await expect(themeBtn).toBeVisible();
@@ -403,7 +408,6 @@ test.describe("Batch 10 homepage prototype at /prototype", () => {
     const popover = page.getByRole("region", { name: "Studio Controls" });
     await expect(popover).toBeVisible();
     await expect(popover.getByText("Halftone Portrait & Wave")).toBeVisible();
-    await expect(popover.getByText(/Siluet DA/)).toBeVisible();
 
     const canvas = page.locator("[data-halftone-canvas]");
     const layer = page.locator("[data-halftone-layer]");
@@ -417,7 +421,7 @@ test.describe("Batch 10 homepage prototype at /prototype", () => {
     await popover.getByLabel("Diamond Grid").uncheck();
     await popover.getByLabel("Tampilkan Dust Particles").uncheck();
     await popover.getByLabel("Intensitas Glow").fill("0");
-    await popover.getByLabel("Jarak Titik Foto").fill("10");
+    await popover.getByLabel("Kerapatan Dots").fill("0.8");
     const modifiedFrame = await canvas.evaluate((el) =>
       (el as HTMLCanvasElement).toDataURL("image/png"),
     );
@@ -432,10 +436,10 @@ test.describe("Batch 10 homepage prototype at /prototype", () => {
       mimeType: "image/png",
       buffer: tinyPng,
     });
-    await expect(popover.getByText(/Foto: test-portrait\.png/)).toBeVisible();
+    await expect(popover.getByText(/test-portrait\.png/)).toBeVisible();
 
     await popover.getByRole("button", { name: "Reset ke Siluet" }).click();
-    await expect(popover.getByText(/Siluet DA/)).toBeVisible();
+    await expect(popover.getByText(/Bust|DA|Emblem/)).toBeVisible();
 
     await popover.getByRole("button", { name: "Play" }).click();
     await expect(layer).toHaveAttribute("data-animating", "true");

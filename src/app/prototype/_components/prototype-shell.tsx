@@ -12,6 +12,7 @@ import {
   type RefObject,
 } from "react";
 import { CommandPalette } from "./command-palette";
+import { HalftoneCanvas } from "./halftone-canvas";
 import { Navbar, MobileMenuOverlay, useMobileMenu } from "./navbar";
 import { StudioControlsProvider } from "./studio-controls";
 import { FINE_POINTER_QUERY, REDUCED_MOTION_QUERY, useMediaQuery } from "./use-media-query";
@@ -90,6 +91,7 @@ export function PrototypeShell({ className = "", footer, children }: PrototypeSh
     <StudioControlsProvider>
       <CommandPaletteContext.Provider value={{ open: paletteOpen, openPalette, triggerRef }}>
         <div ref={rootRef} className={`${styles.scope} ${styles.root} ${className}`}>
+          <HalftoneCanvas />
           <a
             href="#prototype-main"
             className={styles.skipLink}

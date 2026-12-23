@@ -1,6 +1,6 @@
 "use client";
 
-import { Monitor, Pause, Play, RotateCcw, Upload } from "lucide-react";
+import { ChevronRight, Monitor, Pause, Play, RotateCcw, Upload } from "lucide-react";
 import {
   createContext,
   useCallback,
@@ -9,17 +9,20 @@ import {
   useId,
   useRef,
   useState,
+  useSyncExternalStore,
   type ChangeEvent,
   type ReactNode,
 } from "react";
 import styles from "./studio-controls.module.css";
 
 export type StudioSettings = {
+  density: number;
+  amplitude: number;
   dotSpacing: number;
-  frontWaveHeight: number;
   waveSpeed: number;
   glowIntensity: number;
   portraitScale: number;
+  autoCycle: boolean;
   showGrid: boolean;
   showDust: boolean;
   paused: boolean;
@@ -27,21 +30,33 @@ export type StudioSettings = {
   photoName: string | null;
 };
 
+type PortraitInfo = {
+  name: string;
+  index: number;
+  total: number;
+};
+
 type StudioContextValue = {
   settings: StudioSettings;
   pointCount: number;
+  portraitInfo: PortraitInfo;
+  nextSignal: number;
   updateSetting: <K extends keyof StudioSettings>(key: K, value: StudioSettings[K]) => void;
   setPointCount: (count: number) => void;
+  setPortraitInfo: (name: string, index: number, total: number) => void;
+  triggerNextPortrait: () => void;
   uploadPhoto: (file: File) => void;
   resetPhoto: () => void;
 };
 
 const DEFAULT_SETTINGS: StudioSettings = {
+  density: 1.35,
+  amplitude: 1.0,
   dotSpacing: 7,
-  frontWaveHeight: 0.58,
   waveSpeed: 1.0,
   glowIntensity: 100,
   portraitScale: 1.0,
+  autoCycle: true,
   showGrid: true,
   showDust: true,
   paused: false,
@@ -51,9 +66,27 @@ const DEFAULT_SETTINGS: StudioSettings = {
 
 const StudioContext = createContext<StudioContextValue | null>(null);
 
+const subscribeNoop = () => () => {};
+const getServerStudioAllowed = () => false;
+const getClientStudioAllowed = () => {
+  if (process.env.NODE_ENV === "production") return false;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    return params.get("studio") === "1" || window.localStorage.getItem("pde-studio") === "1";
+  } catch {
+    return false;
+  }
+};
+
 export function StudioControlsProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<StudioSettings>(DEFAULT_SETTINGS);
   const [pointCount, setPointCount] = useState(0);
+  const [portraitInfo, setPortraitInfoState] = useState<PortraitInfo>({
+    name: "Bust",
+    index: 1,
+    total: 3,
+  });
+  const [nextSignal, setNextSignal] = useState(0);
   const activeUrlRef = useRef<string | null>(null);
 
   const revokeActiveUrl = useCallback(() => {
@@ -71,6 +104,18 @@ export function StudioControlsProvider({ children }: { children: ReactNode }) {
     },
     [],
   );
+
+  const setPortraitInfo = useCallback((name: string, index: number, total: number) => {
+    setPortraitInfoState((prev) =>
+      prev.name === name && prev.index === index && prev.total === total
+        ? prev
+        : { name, index, total },
+    );
+  }, []);
+
+  const triggerNextPortrait = useCallback(() => {
+    setNextSignal((prev) => prev + 1);
+  }, []);
 
   const uploadPhoto = useCallback(
     (file: File) => {
@@ -93,8 +138,12 @@ export function StudioControlsProvider({ children }: { children: ReactNode }) {
       value={{
         settings,
         pointCount,
+        portraitInfo,
+        nextSignal,
         updateSetting,
         setPointCount,
+        setPortraitInfo,
+        triggerNextPortrait,
         uploadPhoto,
         resetPhoto,
       }}
@@ -113,17 +162,31 @@ export function useStudioControls(): StudioContextValue {
 }
 
 export function StudioControlsTrigger({ buttonClassName }: { buttonClassName: string }) {
-  const { settings, pointCount, updateSetting, uploadPhoto, resetPhoto } = useStudioControls();
+  const allowed = useSyncExternalStore(
+    subscribeNoop,
+    getClientStudioAllowed,
+    getServerStudioAllowed,
+  );
+  const {
+    settings,
+    pointCount,
+    portraitInfo,
+    updateSetting,
+    triggerNextPortrait,
+    uploadPhoto,
+    resetPhoto,
+  } = useStudioControls();
   const [open, setOpen] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const popoverId = useId();
-  const dotSpacingId = useId();
-  const frontWaveId = useId();
+  const densityId = useId();
+  const amplitudeId = useId();
   const speedId = useId();
   const glowId = useId();
   const scaleId = useId();
+  const cycleId = useId();
   const gridId = useId();
   const dustId = useId();
 
@@ -149,6 +212,8 @@ export function StudioControlsTrigger({ buttonClassName }: { buttonClassName: st
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [open]);
+
+  if (!allowed) return null;
 
   const onFileChange = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -182,7 +247,7 @@ export function StudioControlsTrigger({ buttonClassName }: { buttonClassName: st
             <div className={styles.headerText}>
               <h2 className={styles.title}>Halftone Portrait &amp; Wave</h2>
               <p className={styles.meta}>
-                {settings.photoName ? `Foto: ${settings.photoName}` : "Siluet DA"} ·{" "}
+                {portraitInfo.index}/{portraitInfo.total} · {portraitInfo.name} ·{" "}
                 {pointCount.toLocaleString("id-ID")} titik
               </p>
             </div>
@@ -231,34 +296,34 @@ export function StudioControlsTrigger({ buttonClassName }: { buttonClassName: st
           <div className={styles.controls}>
             <div className={styles.field}>
               <div className={styles.labelRow}>
-                <label htmlFor={dotSpacingId}>Jarak Titik Foto</label>
-                <output htmlFor={dotSpacingId}>{settings.dotSpacing}px</output>
+                <label htmlFor={densityId}>Kerapatan Dots</label>
+                <output htmlFor={densityId}>{settings.density.toFixed(2)}x</output>
               </div>
               <input
-                id={dotSpacingId}
+                id={densityId}
                 type="range"
-                min={5}
-                max={12}
-                step={1}
-                value={settings.dotSpacing}
-                onChange={(event) => updateSetting("dotSpacing", Number(event.target.value))}
+                min={0.6}
+                max={2.0}
+                step={0.05}
+                value={settings.density}
+                onChange={(event) => updateSetting("density", Number(event.target.value))}
                 className={styles.range}
               />
             </div>
 
             <div className={styles.field}>
               <div className={styles.labelRow}>
-                <label htmlFor={frontWaveId}>Tinggi Gelombang Depan</label>
-                <output htmlFor={frontWaveId}>{settings.frontWaveHeight.toFixed(2)}</output>
+                <label htmlFor={amplitudeId}>Tinggi Gelombang</label>
+                <output htmlFor={amplitudeId}>{settings.amplitude.toFixed(2)}</output>
               </div>
               <input
-                id={frontWaveId}
+                id={amplitudeId}
                 type="range"
-                min={0.4}
-                max={0.8}
-                step={0.01}
-                value={settings.frontWaveHeight}
-                onChange={(event) => updateSetting("frontWaveHeight", Number(event.target.value))}
+                min={0.3}
+                max={2.0}
+                step={0.05}
+                value={settings.amplitude}
+                onChange={(event) => updateSetting("amplitude", Number(event.target.value))}
                 className={styles.range}
               />
             </div>
@@ -315,6 +380,26 @@ export function StudioControlsTrigger({ buttonClassName }: { buttonClassName: st
             </div>
 
             <div className={styles.toggles}>
+              <label htmlFor={cycleId} className={styles.toggleRow}>
+                <span>Auto-Cycle (3s)</span>
+                <input
+                  id={cycleId}
+                  type="checkbox"
+                  checked={settings.autoCycle}
+                  onChange={(event) => updateSetting("autoCycle", event.target.checked)}
+                />
+              </label>
+
+              <button
+                type="button"
+                className={styles.secondaryButton}
+                onClick={triggerNextPortrait}
+                disabled={Boolean(settings.photoUrl)}
+              >
+                <span>Next Preset</span>
+                <ChevronRight aria-hidden="true" />
+              </button>
+
               <label htmlFor={gridId} className={styles.toggleRow}>
                 <span>Diamond Grid</span>
                 <input

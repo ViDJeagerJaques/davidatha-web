@@ -4,7 +4,6 @@ import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { CommandTrigger } from "./command-palette";
-import { HalftoneCanvas } from "./halftone-canvas";
 import { useCommandPalette } from "./prototype-shell";
 import { REDUCED_MOTION_QUERY, useMediaQuery } from "./use-media-query";
 import styles from "../prototype.module.css";
@@ -30,7 +29,6 @@ export function Hero() {
 
   return (
     <section ref={heroRef} className={styles.hero} aria-labelledby="prototype-hero-heading">
-      <HalftoneCanvas />
       <div className={`${styles.container} ${styles.heroInner}`}>
         <div className={styles.heroSearch} data-hero-search>
           <CommandTrigger triggerRef={triggerRef} open={open} onOpen={openPalette} />

@@ -10,20 +10,28 @@ type RgbColor = { r: number; g: number; b: number };
 type DustParticle = {
   x: number;
   y: number;
+  r: number;
   vx: number;
   vy: number;
-  size: number;
-  alpha: number;
+  baseAlpha: number;
   phase: number;
-  useAccent: boolean;
+  twinkleSpeed: number;
+  isText: boolean;
 };
 
-type SampledPoint = {
+type PortraitDot = {
   nx: number;
   ny: number;
-  lum: number;
-  alpha: number;
+  b: number;
 };
+
+type PortraitPreset = {
+  name: string;
+  dots: PortraitDot[];
+};
+
+const CYCLE_INTERVAL = 3.0;
+const TRANSITION_DURATION = 0.55;
 
 function parseColor(input: string, fallback: RgbColor): RgbColor {
   const value = input.trim();
@@ -90,135 +98,240 @@ function readPalette(host: HTMLElement) {
       "--pde-link",
       dark ? { r: 168, g: 187, b: 255 } : { r: 0, g: 51, b: 217 },
     ),
-    raised: readTokenColor(
-      host,
-      "--pde-raised",
-      dark ? { r: 25, g: 42, b: 83 } : { r: 255, g: 251, b: 242 },
-    ),
   };
 }
 
-function createDustParticles(count: number, width: number, height: number): DustParticle[] {
+function pseudoHash(n: number): number {
+  const s = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
+  return s - Math.floor(s);
+}
+
+function initDustParticles(width: number, height: number): DustParticle[] {
+  const count = width < 768 ? 60 : 75;
   const list: DustParticle[] = [];
   for (let i = 0; i < count; i += 1) {
     list.push({
       x: Math.random() * width,
       y: Math.random() * height,
-      vx: (Math.random() - 0.5) * 24,
-      vy: (Math.random() - 0.5) * 20 - 4,
-      size: 0.8 + Math.random() * 1.4,
-      alpha: 0.12 + Math.random() * 0.33,
+      r: 0.8 + Math.random() * 1.4,
+      vx: 4 + Math.random() * 10,
+      vy: -(6 + Math.random() * 14),
+      baseAlpha: 0.18 + Math.random() * 0.34,
       phase: Math.random() * Math.PI * 2,
-      useAccent: Math.random() > 0.42,
+      twinkleSpeed: 0.7 + Math.random() * 1.6,
+      isText: Math.random() > 0.45,
     });
   }
   return list;
 }
 
-function sampleDaSilhouette(
-  targetWidth: number,
-  targetHeight: number,
-  spacing: number,
-  fontFamily: string,
-): SampledPoint[] {
-  const cols = Math.max(1, Math.floor(targetWidth / spacing));
-  const rows = Math.max(1, Math.floor(targetHeight / spacing));
-  const off = document.createElement("canvas");
-  off.width = cols;
-  off.height = rows;
-  const ctx = off.getContext("2d");
-  if (!ctx) return [];
+function sampleCanvasToDots(
+  offCanvas: HTMLCanvasElement,
+  gridCols = 42,
+  gridRows = 42,
+): PortraitDot[] {
+  const octx = offCanvas.getContext("2d", { willReadFrequently: true });
+  if (!octx) return [];
+  const imgData = octx.getImageData(0, 0, offCanvas.width, offCanvas.height).data;
+  const dots: PortraitDot[] = [];
+  const stepX = offCanvas.width / gridCols;
+  const stepY = offCanvas.height / gridRows;
 
-  ctx.clearRect(0, 0, cols, rows);
-  ctx.fillStyle = "rgba(255,255,255,1)";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.font = `700 ${Math.round(cols * 0.68)}px ${fontFamily}`;
-  ctx.fillText("DA", cols * 0.5, rows * 0.48);
-
-  const data = ctx.getImageData(0, 0, cols, rows).data;
-  const points: SampledPoint[] = [];
-  for (let r = 0; r < rows; r += 1) {
-    for (let c = 0; c < cols; c += 1) {
-      const idx = (r * cols + c) * 4;
-      const alpha = data[idx + 3] / 255;
+  for (let r = 0; r < gridRows; r += 1) {
+    for (let c = 0; c < gridCols; c += 1) {
+      const px = Math.min(offCanvas.width - 1, Math.floor((c + 0.5) * stepX));
+      const py = Math.min(offCanvas.height - 1, Math.floor((r + 0.5) * stepY));
+      const idx = (py * offCanvas.width + px) * 4;
+      const alpha = imgData[idx + 3] / 255;
       if (alpha < 0.15) continue;
-      points.push({
-        nx: (c + 0.5) / cols - 0.5,
-        ny: (r + 0.5) / rows - 0.5,
-        lum: 0.85,
-        alpha,
+      const lum =
+        (0.299 * imgData[idx] + 0.587 * imgData[idx + 1] + 0.114 * imgData[idx + 2]) / 255;
+      const b = lum * alpha;
+      if (b < 0.12) continue;
+      dots.push({
+        nx: c / Math.max(1, gridCols - 1),
+        ny: r / Math.max(1, gridRows - 1),
+        b: Math.min(1, b),
       });
     }
   }
-  return points;
+  return dots;
 }
 
-function sampleImageToPoints(
-  img: HTMLImageElement,
-  targetWidth: number,
-  targetHeight: number,
-  spacing: number,
-): SampledPoint[] {
-  const cols = Math.max(1, Math.floor(targetWidth / spacing));
-  const rows = Math.max(1, Math.floor(targetHeight / spacing));
+function buildPresetPortraits(fontFamily: string): PortraitPreset[] {
+  const size = 256;
+
+  // 1. Bust silhouette
+  const c1 = document.createElement("canvas");
+  c1.width = size;
+  c1.height = size;
+  const g1 = c1.getContext("2d");
+  if (g1) {
+    const rim1 = g1.createRadialGradient(
+      size * 0.5,
+      size * 0.42,
+      size * 0.1,
+      size * 0.5,
+      size * 0.5,
+      size * 0.48,
+    );
+    rim1.addColorStop(0, "rgba(255,255,255,0.22)");
+    rim1.addColorStop(0.85, "rgba(255,255,255,0.06)");
+    rim1.addColorStop(1, "rgba(255,255,255,0)");
+    g1.fillStyle = rim1;
+    g1.beginPath();
+    g1.arc(size * 0.5, size * 0.5, size * 0.48, 0, Math.PI * 2);
+    g1.fill();
+
+    const torsoGrad = g1.createLinearGradient(0, size * 0.58, size, size);
+    torsoGrad.addColorStop(0, "#c8d6ff");
+    torsoGrad.addColorStop(0.55, "#f2e8cf");
+    torsoGrad.addColorStop(1, "#7a96e8");
+    g1.fillStyle = torsoGrad;
+    g1.beginPath();
+    g1.moveTo(size * 0.14, size * 0.94);
+    g1.quadraticCurveTo(size * 0.18, size * 0.65, size * 0.4, size * 0.6);
+    g1.lineTo(size * 0.6, size * 0.6);
+    g1.quadraticCurveTo(size * 0.82, size * 0.65, size * 0.86, size * 0.94);
+    g1.closePath();
+    g1.fill();
+
+    g1.fillStyle = "#aebfff";
+    g1.fillRect(size * 0.43, size * 0.51, size * 0.14, size * 0.14);
+
+    const headGrad = g1.createRadialGradient(
+      size * 0.46,
+      size * 0.34,
+      size * 0.03,
+      size * 0.5,
+      size * 0.37,
+      size * 0.21,
+    );
+    headGrad.addColorStop(0, "#ffffff");
+    headGrad.addColorStop(0.65, "#dbe4ff");
+    headGrad.addColorStop(1, "#6f89d8");
+    g1.fillStyle = headGrad;
+    g1.beginPath();
+    g1.ellipse(size * 0.5, size * 0.37, size * 0.165, size * 0.2, 0, 0, Math.PI * 2);
+    g1.fill();
+
+    g1.fillStyle = "#ffffff";
+    g1.beginPath();
+    g1.ellipse(size * 0.5, size * 0.22, size * 0.16, size * 0.075, -0.06, Math.PI, 0, false);
+    g1.fill();
+
+    g1.fillStyle = "rgba(20, 32, 74, 0.72)";
+    g1.fillRect(size * 0.36, size * 0.34, size * 0.28, size * 0.055);
+    g1.fillStyle = "#ffffff";
+    g1.fillRect(size * 0.38, size * 0.352, size * 0.09, size * 0.018);
+  }
+
+  // 2. DA monogram
+  const c2 = document.createElement("canvas");
+  c2.width = size;
+  c2.height = size;
+  const g2 = c2.getContext("2d");
+  if (g2) {
+    g2.strokeStyle = "rgba(255,255,255,0.62)";
+    g2.lineWidth = 8;
+    g2.strokeRect(size * 0.12, size * 0.16, size * 0.76, size * 0.68);
+    g2.strokeStyle = "rgba(255,255,255,0.32)";
+    g2.lineWidth = 3;
+    g2.strokeRect(size * 0.17, size * 0.21, size * 0.66, size * 0.58);
+    g2.fillStyle = "#ffffff";
+    g2.font = `800 108px ${fontFamily}`;
+    g2.textAlign = "center";
+    g2.textBaseline = "middle";
+    g2.fillText("DA", size * 0.5, size * 0.52);
+  }
+
+  // 3. Diamond emblem
+  const c3 = document.createElement("canvas");
+  c3.width = size;
+  c3.height = size;
+  const g3 = c3.getContext("2d");
+  if (g3) {
+    g3.translate(size * 0.5, size * 0.5);
+    g3.strokeStyle = "rgba(255,255,255,0.88)";
+    g3.lineWidth = 10;
+    g3.beginPath();
+    g3.moveTo(0, -size * 0.4);
+    g3.lineTo(size * 0.4, 0);
+    g3.lineTo(0, size * 0.4);
+    g3.lineTo(-size * 0.4, 0);
+    g3.closePath();
+    g3.stroke();
+
+    g3.strokeStyle = "rgba(255,255,255,0.52)";
+    g3.lineWidth = 6;
+    g3.beginPath();
+    g3.moveTo(0, -size * 0.27);
+    g3.lineTo(size * 0.27, 0);
+    g3.lineTo(0, size * 0.27);
+    g3.lineTo(-size * 0.27, 0);
+    g3.closePath();
+    g3.stroke();
+
+    g3.fillStyle = "#ffffff";
+    g3.beginPath();
+    g3.moveTo(0, -size * 0.14);
+    g3.lineTo(size * 0.14, 0);
+    g3.lineTo(0, size * 0.14);
+    g3.lineTo(-size * 0.14, 0);
+    g3.closePath();
+    g3.fill();
+
+    g3.strokeStyle = "rgba(255,255,255,0.75)";
+    g3.lineWidth = 5;
+    g3.beginPath();
+    g3.moveTo(-size * 0.46, 0);
+    g3.lineTo(-size * 0.3, 0);
+    g3.moveTo(size * 0.3, 0);
+    g3.lineTo(size * 0.46, 0);
+    g3.moveTo(0, -size * 0.46);
+    g3.lineTo(0, -size * 0.3);
+    g3.moveTo(0, size * 0.3);
+    g3.lineTo(0, size * 0.46);
+    g3.stroke();
+  }
+
+  return [
+    { name: "Bust", dots: sampleCanvasToDots(c1, 42, 42) },
+    { name: "DA", dots: sampleCanvasToDots(c2, 42, 42) },
+    { name: "Emblem", dots: sampleCanvasToDots(c3, 42, 42) },
+  ];
+}
+
+function sampleImageToPreset(img: HTMLImageElement, name: string, gridCols = 44): PortraitPreset {
+  const size = 256;
   const off = document.createElement("canvas");
-  off.width = cols;
-  off.height = rows;
-  const ctx = off.getContext("2d");
-  if (!ctx) return [];
-
-  const imgRatio = img.naturalWidth / Math.max(1, img.naturalHeight);
-  const boxRatio = cols / Math.max(1, rows);
-  let drawW = cols;
-  let drawH = rows;
-  let dx = 0;
-  let dy = 0;
-  if (imgRatio > boxRatio) {
-    drawH = cols / imgRatio;
-    dy = (rows - drawH) * 0.5;
-  } else {
-    drawW = rows * imgRatio;
-    dx = (cols - drawW) * 0.5;
+  off.width = size;
+  off.height = size;
+  const octx = off.getContext("2d");
+  if (octx) {
+    octx.clearRect(0, 0, size, size);
+    const scale = Math.max(size / Math.max(1, img.width), size / Math.max(1, img.height));
+    const drawW = img.width * scale;
+    const drawH = img.height * scale;
+    octx.drawImage(img, (size - drawW) * 0.5, (size - drawH) * 0.5, drawW, drawH);
   }
-
-  ctx.clearRect(0, 0, cols, rows);
-  ctx.drawImage(img, dx, dy, drawW, drawH);
-
-  const data = ctx.getImageData(0, 0, cols, rows).data;
-  const points: SampledPoint[] = [];
-  for (let r = 0; r < rows; r += 1) {
-    for (let c = 0; c < cols; c += 1) {
-      const idx = (r * cols + c) * 4;
-      const alpha = data[idx + 3] / 255;
-      if (alpha < 0.15) continue;
-      const red = data[idx] / 255;
-      const green = data[idx + 1] / 255;
-      const blue = data[idx + 2] / 255;
-      const lum = 0.299 * red + 0.587 * green + 0.114 * blue;
-      points.push({
-        nx: (c + 0.5) / cols - 0.5,
-        ny: (r + 0.5) / rows - 0.5,
-        lum,
-        alpha,
-      });
-    }
-  }
-  return points;
+  return { name, dots: sampleCanvasToDots(off, gridCols, gridCols) };
 }
 
 export function HalftoneCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
-  const { settings, setPointCount } = useStudioControls();
+  const { settings, setPointCount, nextSignal, setPortraitInfo } = useStudioControls();
   const finePointer = useMediaQuery(FINE_POINTER_QUERY);
   const reducedMotion = useMediaQuery(REDUCED_MOTION_QUERY);
   const settingsRef = useRef(settings);
-  const loadedImageRef = useRef<{ url: string; img: HTMLImageElement } | null>(null);
   const redrawRef = useRef<(() => void) | null>(null);
-  const resampleRef = useRef<(() => void) | null>(null);
+  const nextRef = useRef<(() => void) | null>(null);
+  const loadPhotoRef = useRef<((url: string | null, name: string | null) => void) | null>(null);
   const reportCountRef = useRef(setPointCount);
+  const reportPortraitRef = useRef(setPortraitInfo);
   const lastReportedCount = useRef(-1);
+  const lastNextSignal = useRef(nextSignal);
 
   const canAnimate = !reducedMotion && !settings.paused;
 
@@ -229,38 +342,19 @@ export function HalftoneCanvas() {
 
   useEffect(() => {
     reportCountRef.current = setPointCount;
-  }, [setPointCount]);
+    reportPortraitRef.current = setPortraitInfo;
+  }, [setPointCount, setPortraitInfo]);
 
   useEffect(() => {
-    const url = settings.photoUrl;
-    if (!url) {
-      loadedImageRef.current = null;
-      resampleRef.current?.();
-      redrawRef.current?.();
-      return;
+    if (nextSignal !== lastNextSignal.current) {
+      lastNextSignal.current = nextSignal;
+      nextRef.current?.();
     }
-    const img = new Image();
-    img.onload = () => {
-      if (settingsRef.current.photoUrl === url) {
-        loadedImageRef.current = { url, img };
-        resampleRef.current?.();
-        redrawRef.current?.();
-      }
-    };
-    img.onerror = () => {
-      if (settingsRef.current.photoUrl === url) {
-        loadedImageRef.current = null;
-        resampleRef.current?.();
-        redrawRef.current?.();
-      }
-    };
-    img.src = url;
-  }, [settings.photoUrl]);
+  }, [nextSignal]);
 
   useEffect(() => {
-    resampleRef.current?.();
-    redrawRef.current?.();
-  }, [settings.dotSpacing, settings.portraitScale]);
+    loadPhotoRef.current?.(settings.photoUrl, settings.photoName);
+  }, [settings.photoUrl, settings.photoName]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -269,268 +363,348 @@ export function HalftoneCanvas() {
     const context = canvas.getContext("2d");
     if (!context) return;
 
-    let width = 0;
-    let height = 0;
+    let W = 0;
+    let H = 0;
     let dpr = 1;
     let palette = readPalette(host);
     let dust: DustParticle[] = [];
-    let portraitPoints: SampledPoint[] = [];
-    let portraitBox = { cx: 0, cy: 0, w: 0, h: 0 };
-    let mouseX = 0.72;
-    let mouseY = 0.6;
-    let targetMouseX = 0.72;
-    let targetMouseY = 0.6;
-    let waveCols = 108;
-    let waveRows = 44;
-    let flowPhase = 0;
-    let dustTime = 0;
+    let presets: PortraitPreset[] = [];
+    let items: PortraitPreset[] = [];
+    let activeIndex = 0;
+    let prevIndex = 0;
+    let transitioning = false;
+    let transitionProgress = 1;
+    let cycleTimer = 0;
+    let elapsed = 0;
     let rafId = 0;
     let lastTime = 0;
     let hidden = document.hidden;
+    let hoveringPortrait = false;
+    let currentScrollY = window.scrollY;
+    let uploadedUrl: string | null = null;
+    let uploadedImg: HTMLImageElement | null = null;
 
-    const getPortraitMetrics = () => {
-      const isNarrow = width < 768;
+    const getPortraitRect = () => {
+      const isMobile = W < 768;
       const scale = settingsRef.current.portraitScale;
-      const boxW = (isNarrow ? Math.min(width * 0.68, 280) : Math.min(width * 0.36, 460)) * scale;
-      const boxH = (isNarrow ? Math.min(height * 0.52, 340) : Math.min(height * 0.78, 600)) * scale;
-      const originX = (isNarrow ? width * 0.62 : width * 0.74) - boxW / 2;
-      const originY = isNarrow
-        ? Math.max(height * 0.42, height - boxH - 12)
-        : Math.max(height * 0.14, (height - boxH) * 0.42);
-      return { cx: originX + boxW / 2, cy: originY + boxH / 2, w: boxW, h: boxH };
+      const size = (isMobile ? Math.min(W * 0.56, H * 0.38) : Math.min(W * 0.36, H * 0.62)) * scale;
+      const cx = isMobile ? W * 0.72 : W * 0.76;
+      const cy = isMobile ? H * 0.3 : H * 0.45;
+      return { cx, cy, size, left: cx - size * 0.5, top: cy - size * 0.5 };
     };
 
-    const resamplePortrait = () => {
-      if (width <= 0 || height <= 0) return;
-      portraitBox = getPortraitMetrics();
-      const s = settingsRef.current;
+    const syncPortraitHostAttrs = () => {
+      const curr = items[activeIndex];
+      host.dataset.portraitName = curr?.name ?? "";
+      host.dataset.portraitIndex = String(activeIndex);
+      host.dataset.portraitCount = String(items.length);
+      host.dataset.transitioning = transitioning ? "true" : "false";
+      if (curr) {
+        reportPortraitRef.current(curr.name, activeIndex + 1, items.length);
+      }
+    };
+
+    const rebuildItems = () => {
       const fontFamily = getComputedStyle(host).fontFamily || "sans-serif";
-      const loaded = loadedImageRef.current;
-      if (loaded && loaded.url === s.photoUrl) {
-        portraitPoints = sampleImageToPoints(loaded.img, portraitBox.w, portraitBox.h, s.dotSpacing);
+      const gridCols = Math.max(24, Math.round(42 * (7 / settingsRef.current.dotSpacing)));
+      if (uploadedImg && uploadedUrl === settingsRef.current.photoUrl) {
+        const cleanName = settingsRef.current.photoName || "Foto";
+        items = [sampleImageToPreset(uploadedImg, cleanName, gridCols)];
+        activeIndex = 0;
+        prevIndex = 0;
+        transitioning = false;
+        transitionProgress = 1;
+        cycleTimer = 0;
       } else {
-        portraitPoints = sampleDaSilhouette(portraitBox.w, portraitBox.h, s.dotSpacing, fontFamily);
+        presets = buildPresetPortraits(fontFamily);
+        items = presets;
+        activeIndex = Math.min(activeIndex, Math.max(0, items.length - 1));
+        prevIndex = activeIndex;
       }
+      syncPortraitHostAttrs();
     };
 
-    const drawGridLayer = (showGrid: boolean) => {
-      const { canvas: bg, primary, dark } = palette;
-      context.fillStyle = `rgb(${bg.r}, ${bg.g}, ${bg.b})`;
-      context.fillRect(0, 0, width, height);
-      if (!showGrid) return;
-
-      const step = 56;
-      const alpha = dark ? 0.14 : 0.16;
-      context.save();
-      context.strokeStyle = `rgba(${primary.r}, ${primary.g}, ${primary.b}, ${alpha})`;
-      context.lineWidth = 1;
-      context.beginPath();
-      const span = width + height;
-      for (let d = -span; d <= span; d += step) {
-        context.moveTo(d, 0);
-        context.lineTo(d + height, height);
-        context.moveTo(d, 0);
-        context.lineTo(d - height, height);
+    const triggerNextPortrait = () => {
+      if (items.length < 2) return;
+      prevIndex = activeIndex;
+      activeIndex = (activeIndex + 1) % items.length;
+      if (reducedMotion) {
+        transitioning = false;
+        transitionProgress = 1;
+      } else {
+        transitioning = true;
+        transitionProgress = 0;
       }
-      context.stroke();
+      cycleTimer = 0;
+      syncPortraitHostAttrs();
+      renderFrame(0);
+    };
+
+    // Layer 1: 45° diamond grid + intersection nodes across the whole viewport
+    const drawDiamondGrid = (showGrid: boolean) => {
+      const { canvas: bg, primary, text, dark } = palette;
+      context.save();
+      context.globalCompositeOperation = "source-over";
+      context.fillStyle = `rgb(${bg.r}, ${bg.g}, ${bg.b})`;
+      context.fillRect(0, 0, W, H);
+
+      if (showGrid) {
+        const step = W < 768 ? 44 : 56;
+        context.strokeStyle = `rgba(${primary.r}, ${primary.g}, ${primary.b}, ${dark ? 0.12 : 0.14})`;
+        context.lineWidth = 1;
+        context.beginPath();
+
+        for (let i = -H; i < W + H; i += step) {
+          context.moveTo(i, 0);
+          context.lineTo(i + H, H);
+          context.moveTo(i, H);
+          context.lineTo(i + H, 0);
+        }
+        context.stroke();
+
+        const halfStep = step * 0.5;
+        context.fillStyle = `rgba(${text.r}, ${text.g}, ${text.b}, ${dark ? 0.16 : 0.14})`;
+        context.beginPath();
+        for (let row = 0; row * halfStep <= H + halfStep; row += 1) {
+          const y = row * halfStep;
+          const xOffset = row % 2 === 0 ? 0 : halfStep;
+          for (let x = xOffset; x <= W + halfStep; x += step) {
+            context.moveTo(x + 1.15, y);
+            context.arc(x, y, 1.15, 0, Math.PI * 2);
+          }
+        }
+        context.fill();
+      }
       context.restore();
     };
 
-    const drawDustLayer = (time: number) => {
-      if (!settingsRef.current.showDust || width <= 0 || height <= 0) return;
+    // Layer 2: Ambient dust particles across full viewport (persists below hero)
+    const drawDustParticles = (dt: number, t: number, showDust: boolean) => {
+      if (!showDust || !dust.length) return;
       const { primary, text, textMuted, dark } = palette;
-      for (let i = 0; i < dust.length; i += 1) {
-        const p = dust[i];
-        const x = ((p.x + p.vx * time) % width + width) % width;
-        const y = ((p.y + p.vy * time) % height + height) % height;
-        const twinkle = 0.55 + 0.45 * Math.sin(time * 1.8 + p.phase);
-        const onLeftBehindText = x < width * 0.46;
-        const rawAlpha = p.alpha * twinkle;
-        const alpha = onLeftBehindText
-          ? Math.max(0.08, Math.min(0.2, rawAlpha * 0.52))
-          : Math.max(0.12, Math.min(0.45, rawAlpha));
-        const col = p.useAccent ? primary : dark ? text : textMuted;
-        context.beginPath();
-        context.fillStyle = `rgba(${col.r}, ${col.g}, ${col.b}, ${alpha.toFixed(3)})`;
-        context.arc(x, y, p.size, 0, Math.PI * 2);
-        context.fill();
-      }
-    };
-
-    const drawGlowLayers = (intensityPct: number, time: number) => {
-      const g = intensityPct / 100;
-      if (g <= 0.01) return;
-      const { primary, link, canvas: bg, dark } = palette;
-      const pulse = 1 + Math.sin(time * 0.75) * 0.05;
-      const cx = portraitBox.cx;
-      const cy = portraitBox.cy;
-      const radius = Math.min(width, height) * 0.42 * pulse;
+      const moving = !reducedMotion && !settingsRef.current.paused && !hidden;
 
       context.save();
-      context.globalCompositeOperation = dark ? "screen" : "multiply";
-
-      const r1 = context.createRadialGradient(cx, cy, 0, cx, cy, radius);
-
-      if (dark) {
-        r1.addColorStop(0, `rgba(${primary.r}, ${primary.g}, ${primary.b}, ${Math.min(0.58, 0.42 * g).toFixed(3)})`);
-        r1.addColorStop(0.42, `rgba(${link.r}, ${link.g}, ${link.b}, ${Math.min(0.24, 0.14 * g).toFixed(3)})`);
-        r1.addColorStop(0.78, `rgba(${bg.r}, ${bg.g}, ${bg.b}, 0)`);
-        r1.addColorStop(1, `rgba(${bg.r}, ${bg.g}, ${bg.b}, 0)`);
-      } else {
-        r1.addColorStop(0, `rgba(${primary.r}, ${primary.g}, ${primary.b}, ${Math.min(0.2, 0.12 * g).toFixed(3)})`);
-        r1.addColorStop(0.45, `rgba(${primary.r}, ${primary.g}, ${primary.b}, ${Math.min(0.08, 0.05 * g).toFixed(3)})`);
-        r1.addColorStop(0.78, `rgba(${bg.r}, ${bg.g}, ${bg.b}, 0)`);
-        r1.addColorStop(1, `rgba(${bg.r}, ${bg.g}, ${bg.b}, 0)`);
+      context.globalCompositeOperation = "source-over";
+      for (let i = 0; i < dust.length; i += 1) {
+        const p = dust[i];
+        if (moving && dt > 0) {
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          if (p.x > W + 8) p.x = -8;
+          if (p.x < -8) p.x = W + 8;
+          if (p.y < -8) p.y = H + 8;
+          if (p.y > H + 8) p.y = -8;
+        }
+        const twinkle = 0.65 + 0.35 * Math.sin(t * p.twinkleSpeed + p.phase);
+        const leftDim = p.x < W * 0.45 ? 0.45 : 1;
+        const alpha = Math.max(0.08, Math.min(0.6, p.baseAlpha * twinkle * leftDim));
+        const col = p.isText ? (dark ? text : textMuted) : primary;
+        context.fillStyle = `rgba(${col.r}, ${col.g}, ${col.b}, ${alpha.toFixed(3)})`;
+        context.beginPath();
+        context.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        context.fill();
       }
+      context.restore();
+    };
 
-      context.fillStyle = r1;
+    // Layer 3: Radial glow behind right-side portrait (fades on scroll)
+    const drawRightGlow = (fade: number, intensityPct: number) => {
+      const g = intensityPct / 100;
+      if (fade <= 0.01 || g <= 0.01) return;
+      const { cx, cy } = getPortraitRect();
+      const { primary, canvas: bg, dark } = palette;
+      const rOuter = Math.min(W, H) * (W < 768 ? 0.52 : 0.46);
+
+      context.save();
+      context.globalCompositeOperation = "source-over";
+      context.globalAlpha = fade;
+
+      const glow = context.createRadialGradient(cx, cy, 0, cx, cy, rOuter);
+      const peak = (dark ? 0.22 : 0.08) * g;
+      const mid = (dark ? 0.08 : 0.03) * g;
+      glow.addColorStop(0, `rgba(${primary.r}, ${primary.g}, ${primary.b}, ${Math.min(0.45, peak).toFixed(3)})`);
+      glow.addColorStop(0.45, `rgba(${primary.r}, ${primary.g}, ${primary.b}, ${Math.min(0.22, mid).toFixed(3)})`);
+      glow.addColorStop(1, `rgba(${bg.r}, ${bg.g}, ${bg.b}, 0)`);
+
+      context.fillStyle = glow;
       context.beginPath();
-      context.arc(cx, cy, radius, 0, Math.PI * 2);
+      context.arc(cx, cy, rOuter, 0, Math.PI * 2);
       context.fill();
       context.restore();
     };
 
-    const drawWaveLayer = (isFront: boolean, t: number, submerge: number, g: number): number => {
-      const w = width;
-      const h = height;
-      const cols = waveCols;
-      const rows = waveRows;
-      const fov = Math.min(w, h) * 0.65;
-      const mx = (mouseX - 0.5) * 2;
-      const my = (mouseY - 0.5) * 2;
-      const { primary, link, raised, dark } = palette;
-      const baseAlpha = isFront ? 0.94 : 0.45;
-      const submergeOffset = (0.58 - submerge) * h * 0.38;
-      let drawn = 0;
-
-      context.save();
-      context.globalCompositeOperation = dark
-        ? isFront
-          ? "lighter"
-          : "screen"
-        : "source-over";
-
-      for (let r = 0; r < rows; r += 1) {
-        const nz = r / (rows - 1);
-        for (let c = 0; c < cols; c += 1) {
-          const nx = c / (cols - 1);
-          const arcX = w * (0.34 + nx * 0.74) + (nz - 0.5) * w * 0.22;
-          const curveRise = Math.pow(nx, 1.32);
-          const arcY = h + 80 - curveRise * (h * 0.86 + 80) + submergeOffset;
-          const z3 = 130 + (1 - nz) * 420 + (1 - nx) * 90;
-          const waveOffset =
-            Math.sin(nx * 6.8 + t * 1.15 + nz * 2.4) * (isFront ? 36 : 48) +
-            Math.cos(nx * 3.9 - t * 0.85 + nz * 4.2) * (isFront ? 22 : 30);
-          const ribbonThickness = (nz - 0.28) * h * (isFront ? 0.52 : 0.58);
-          const scale = fov / (fov + z3);
-          const sx = arcX + mx * 16 + (nz - 0.5) * 45 * scale;
-          const sy = arcY + ribbonThickness * scale + waveOffset * scale + my * 12;
-
-          if (sx < -20 || sx > w + 20 || sy < -20 || sy > h + 90) continue;
-
-          const leftMask = Math.max(0, Math.min(1, (sx / w - 0.36) / 0.28));
-          const startMask = Math.max(0, Math.min(1, nx / 0.16));
-          const alpha =
-            leftMask *
-            leftMask *
-            startMask *
-            (0.22 + nz * 0.78) *
-            baseAlpha *
-            (0.65 + g * 0.35);
-
-          if (alpha <= 0.015) continue;
-
-          const radius = Math.max(0.6, (isFront ? 3.0 : 2.0) * scale * (0.7 + nz * 0.95));
-
-          if (dark) {
-            if (isFront) {
-              const col = nz > 0.48 ? link : primary;
-              const a = nz > 0.48 ? Math.min(0.96, alpha) : Math.min(0.92, alpha);
-              context.fillStyle = `rgba(${col.r}, ${col.g}, ${col.b}, ${a.toFixed(3)})`;
-            } else {
-              context.fillStyle = `rgba(${raised.r}, ${raised.g}, ${raised.b}, ${Math.min(0.68, alpha).toFixed(3)})`;
-            }
-          } else {
-            if (isFront) {
-              const a = nz > 0.45 ? Math.min(0.88, alpha) : Math.min(0.76, alpha * 0.9);
-              context.fillStyle = `rgba(${primary.r}, ${primary.g}, ${primary.b}, ${a.toFixed(3)})`;
-            } else {
-              context.fillStyle = `rgba(${primary.r}, ${primary.g}, ${primary.b}, ${Math.min(0.45, alpha * 0.72).toFixed(3)})`;
-            }
-          }
-
-          context.beginPath();
-          context.arc(sx, sy, radius, 0, Math.PI * 2);
-          context.fill();
-          drawn += 1;
-        }
-      }
-
-      context.restore();
-      return drawn;
-    };
-
-    const drawPortraitLayer = (): number => {
-      const { text, primary, dark } = palette;
-      const spacing = settingsRef.current.dotSpacing;
-      const maxDot = Math.max(1.6, spacing * 0.46);
+    // Layer 4: Diagonal 3D Halftone Wave (EXACT reference math from david_atha_3d_halftone_wave_hero (2).html)
+    const drawHalftoneWave = (t: number, fade: number): number => {
+      if (fade <= 0.01) return 0;
+      const s = settingsRef.current;
+      const baseCols = W < 768 ? 86 : 148;
+      const baseRows = W < 768 ? 22 : 34;
+      const cols = Math.max(44, Math.round(baseCols * s.density));
+      const rows = Math.max(14, Math.round(baseRows * s.density));
+      const amp = (W < 768 ? 52 : 80) * s.amplitude;
+      const time = t * s.waveSpeed * 0.65;
+      const { primary, text } = palette;
       let drawn = 0;
 
       context.save();
       context.globalCompositeOperation = "source-over";
+      context.globalAlpha = fade;
 
-      for (let i = 0; i < portraitPoints.length; i += 1) {
-        const pt = portraitPoints[i];
-        const px = portraitBox.cx + pt.nx * portraitBox.w;
-        const py = portraitBox.cy + pt.ny * portraitBox.h;
-        if (px < -10 || px > width + 10 || py < -10 || py > height + 10) continue;
+      for (let r = 0; r < rows; r += 1) {
+        const v = r / Math.max(1, rows - 1);
+        const persp = 0.42 + Math.pow(v, 1.25) * 0.72;
+        const edgeFade = Math.sin(v * Math.PI);
+        const depthFade = (0.14 + Math.pow(v, 0.85) * 0.86) * (0.45 + 0.55 * edgeFade);
 
-        if (dark) {
-          const light = Math.pow(pt.lum, 0.9) * pt.alpha;
-          if (light < 0.1) continue;
-          const isHighlight = light > 0.78;
-          const col = isHighlight ? text : primary;
-          const radius = Math.max(0.7, maxDot * Math.min(1, light));
-          const alpha = isHighlight ? Math.min(0.68, light * 0.68) : Math.min(0.92, light * 0.92);
+        for (let c = 0; c < cols; c += 1) {
+          const u = c / Math.max(1, cols - 1);
+          const x = (u - 0.5) * W * (0.95 + v * 0.1) + W * 0.5;
+          if (x < -12 || x > W + 12) continue;
+
+          const diagRise = Math.pow(u, 1.08) * H * 0.4;
+          const baselineY = H * 0.96 - diagRise;
+          const bandHeight = H * (0.25 + u * 0.14);
+          const planeY = baselineY - (1 - v) * bandHeight;
+          const horizCurve = 0.24 + 0.76 * Math.pow(u, 1.18);
+
+          const w1 = Math.sin(u * 5.2 - time * 1.15 + v * 2.2);
+          const w2 = Math.cos(u * 3.1 + v * 4.0 - time * 0.78);
+          const w3 = Math.sin((u + v) * 6.5 - time * 0.55) * 0.35;
+          const ripple = w1 * 0.52 + w2 * 0.33 + w3 * 0.15;
+
+          const y = planeY + ripple * amp * persp * (0.3 + 0.7 * horizCurve);
+          if (y < -12 || y > H + 12) continue;
+
+          const crest = Math.max(0, Math.min(1, (ripple + 0.85) / 1.7));
+          const baseR = (0.72 + ((persp - 0.42) / 0.72) * 1.33) * (0.55 + 0.45 * horizCurve);
+          const radius = baseR + crest * 0.62 * horizCurve;
+
+          const leftTaper = 0.22 + 0.78 * Math.pow(u, 0.95);
+          const alpha = Math.min(0.95, depthFade * leftTaper * (0.52 + 0.48 * crest));
+
+          const mix = Math.max(0, Math.min(1, Math.pow(crest, 1.35) * Math.pow(u, 0.9) * 0.92));
+          const cr = Math.round(primary.r + (text.r - primary.r) * mix);
+          const cg = Math.round(primary.g + (text.g - primary.g) * mix);
+          const cb = Math.round(primary.b + (text.b - primary.b) * mix);
+
+          context.fillStyle = `rgba(${cr}, ${cg}, ${cb}, ${alpha.toFixed(3)})`;
           context.beginPath();
-          context.fillStyle = `rgba(${col.r}, ${col.g}, ${col.b}, ${alpha.toFixed(3)})`;
-          context.arc(px, py, radius, 0, Math.PI * 2);
-          context.fill();
-          drawn += 1;
-        } else {
-          const ink = Math.pow(1 - pt.lum, 0.95) * pt.alpha;
-          const effectiveInk = settingsRef.current.photoUrl ? ink : pt.lum * pt.alpha;
-          if (effectiveInk < 0.06) continue;
-          const isDarkTone = settingsRef.current.photoUrl ? effectiveInk > 0.45 : false;
-          const col = isDarkTone ? text : primary;
-          const radius = Math.max(0.7, maxDot * Math.min(1, effectiveInk));
-          const alpha = Math.min(0.9, effectiveInk * 0.9);
-          context.beginPath();
-          context.fillStyle = `rgba(${col.r}, ${col.g}, ${col.b}, ${alpha.toFixed(3)})`;
-          context.arc(px, py, radius, 0, Math.PI * 2);
+          context.arc(x, y, radius, 0, Math.PI * 2);
           context.fill();
           drawn += 1;
         }
+      }
+      context.restore();
+      return drawn;
+    };
+
+    // Layer 5: Auto-cycling cyber halftone portrait (3s cycle, 550ms scanline transition)
+    const drawHalftonePortrait = (t: number, fade: number): number => {
+      if (fade <= 0.01 || !items.length) return 0;
+      const isMobile = W < 768;
+      const { size, left, top } = getPortraitRect();
+      const currItem = items[activeIndex];
+      const prevItem = items[prevIndex];
+      const isTrans = transitioning && !reducedMotion;
+      const p = transitionProgress;
+      const scanY = top + p * size;
+      const bandHalf = size * 0.085;
+      const { primary, text } = palette;
+      let drawn = 0;
+
+      context.save();
+      context.globalCompositeOperation = "source-over";
+      context.globalAlpha = fade;
+
+      const drawDotSet = (dots: PortraitDot[], mode: "prev" | "next" | "all") => {
+        for (let i = 0; i < dots.length; i += 1) {
+          const d = dots[i];
+          let x = left + d.nx * size;
+          const y = top + d.ny * size;
+
+          if (isTrans) {
+            if (mode === "next" && y > scanY) continue;
+            if (mode === "prev" && y <= scanY) continue;
+          }
+
+          const distToScan = Math.abs(y - scanY);
+          const nearScan = isTrans && distToScan < bandHalf;
+          let radius = (isMobile ? 1.05 : 1.35) + d.b * (isMobile ? 2.1 : 2.95);
+          let alpha = 0.28 + d.b * 0.68;
+
+          alpha *= 0.92 + 0.08 * Math.sin(t * 1.8 + d.ny * 6.0 + d.nx * 4.0);
+
+          if (nearScan) {
+            const proximity = 1 - distToScan / bandHalf;
+            const h = pseudoHash(i * 1.7 + Math.floor(t * 30));
+            const sign = h > 0.5 ? 1 : -1;
+            const mag = 6 + h * 8;
+            x += sign * mag * proximity;
+            radius *= 0.78 + h * 0.62;
+            alpha = Math.min(1, alpha + 0.35 * proximity);
+            const col = h > 0.45 ? primary : text;
+            context.fillStyle = `rgba(${col.r}, ${col.g}, ${col.b}, ${alpha.toFixed(3)})`;
+          } else {
+            const mix = Math.max(0, Math.min(1, (d.b - 0.38) / 0.55));
+            const cr = Math.round(primary.r + (text.r - primary.r) * mix);
+            const cg = Math.round(primary.g + (text.g - primary.g) * mix);
+            const cb = Math.round(primary.b + (text.b - primary.b) * mix);
+            context.fillStyle = `rgba(${cr}, ${cg}, ${cb}, ${alpha.toFixed(3)})`;
+          }
+
+          context.beginPath();
+          context.arc(x, y, radius, 0, Math.PI * 2);
+          context.fill();
+          drawn += 1;
+        }
+      };
+
+      if (isTrans && prevItem && currItem) {
+        drawDotSet(prevItem.dots, "prev");
+        drawDotSet(currItem.dots, "next");
+
+        const beamGrad = context.createLinearGradient(left - 24, scanY, left + size + 24, scanY);
+        beamGrad.addColorStop(0, `rgba(${primary.r}, ${primary.g}, ${primary.b}, 0)`);
+        beamGrad.addColorStop(0.2, `rgba(${primary.r}, ${primary.g}, ${primary.b}, 0.72)`);
+        beamGrad.addColorStop(0.5, `rgba(${text.r}, ${text.g}, ${text.b}, 0.96)`);
+        beamGrad.addColorStop(0.8, `rgba(${primary.r}, ${primary.g}, ${primary.b}, 0.72)`);
+        beamGrad.addColorStop(1, `rgba(${primary.r}, ${primary.g}, ${primary.b}, 0)`);
+        context.fillStyle = beamGrad;
+        context.fillRect(left - 24, scanY - 1.2, size + 48, 2.4);
+
+        const haloGrad = context.createLinearGradient(0, scanY - 18, 0, scanY + 18);
+        haloGrad.addColorStop(0, `rgba(${primary.r}, ${primary.g}, ${primary.b}, 0)`);
+        haloGrad.addColorStop(0.5, `rgba(${primary.r}, ${primary.g}, ${primary.b}, 0.22)`);
+        haloGrad.addColorStop(1, `rgba(${primary.r}, ${primary.g}, ${primary.b}, 0)`);
+        context.fillStyle = haloGrad;
+        context.fillRect(left - 16, scanY - 18, size + 32, 36);
+      } else if (currItem) {
+        drawDotSet(currItem.dots, "all");
       }
 
       context.restore();
       return drawn;
     };
 
-    const renderFrame = () => {
-      if (width <= 0 || height <= 0) return;
+    const renderFrame = (dt: number) => {
+      if (W <= 0 || H <= 0) return;
       const s = settingsRef.current;
-      const g = s.glowIntensity / 100;
+      const heroFade = Math.max(0, 1 - currentScrollY / Math.max(1, H * 0.65));
+      host.dataset.heroFade = heroFade.toFixed(2);
 
-      context.clearRect(0, 0, width, height);
-      drawGridLayer(s.showGrid);
-      drawGlowLayers(s.glowIntensity, flowPhase);
-      const backCount = drawWaveLayer(false, flowPhase, s.frontWaveHeight, g);
-      const portraitCount = drawPortraitLayer();
-      const frontCount = drawWaveLayer(true, flowPhase, s.frontWaveHeight, g);
-      drawDustLayer(dustTime);
+      drawDiamondGrid(s.showGrid);
+      drawDustParticles(dt, elapsed, s.showDust);
 
-      const total = backCount + portraitCount + frontCount;
+      let waveCount = 0;
+      let portraitCount = 0;
+      if (heroFade > 0.01) {
+        drawRightGlow(heroFade, s.glowIntensity);
+        waveCount = drawHalftoneWave(elapsed, heroFade);
+        portraitCount = drawHalftonePortrait(elapsed, heroFade);
+      }
+
+      const total = waveCount + portraitCount;
       if (total !== lastReportedCount.current) {
         lastReportedCount.current = total;
         reportCountRef.current(total);
@@ -550,16 +724,26 @@ export function HalftoneCanvas() {
         stopLoop();
         return;
       }
-      const dt = lastTime ? Math.min(0.05, (now - lastTime) / 1000) : 0.016;
+      if (!lastTime) lastTime = now;
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
-      const speed = settingsRef.current.waveSpeed;
+      elapsed += dt;
 
-      flowPhase += dt * speed;
-      dustTime += dt;
-      mouseX += (targetMouseX - mouseX) * 0.05;
-      mouseY += (targetMouseY - mouseY) * 0.05;
+      if (transitioning) {
+        transitionProgress += dt / TRANSITION_DURATION;
+        if (transitionProgress >= 1) {
+          transitionProgress = 1;
+          transitioning = false;
+          syncPortraitHostAttrs();
+        }
+      } else if (settingsRef.current.autoCycle && items.length > 1 && !hoveringPortrait) {
+        cycleTimer += dt;
+        if (cycleTimer >= CYCLE_INTERVAL) {
+          triggerNextPortrait();
+        }
+      }
 
-      renderFrame();
+      renderFrame(dt);
       rafId = window.requestAnimationFrame(tick);
     };
 
@@ -571,44 +755,88 @@ export function HalftoneCanvas() {
     };
 
     const resize = () => {
-      const rect = host.getBoundingClientRect();
-      width = Math.max(1, Math.round(rect.width));
-      height = Math.max(1, Math.round(rect.height));
+      W = Math.max(1, window.innerWidth);
+      H = Math.max(1, window.innerHeight);
       dpr = Math.min(2, window.devicePixelRatio || 1);
-      waveCols = width < 768 ? 72 : 108;
-      waveRows = width < 768 ? 28 : 44;
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
+      canvas.width = Math.floor(W * dpr);
+      canvas.height = Math.floor(H * dpr);
+      canvas.style.width = `${W}px`;
+      canvas.style.height = `${H}px`;
       context.setTransform(dpr, 0, 0, dpr, 0, 0);
-      dust = createDustParticles(width < 768 ? 45 : 108, width, height);
-      resamplePortrait();
-      renderFrame();
+      dust = initDustParticles(W, H);
+      rebuildItems();
+      renderFrame(0);
+    };
+
+    const onScroll = () => {
+      currentScrollY = window.scrollY;
+      if (reducedMotion || settingsRef.current.paused) {
+        renderFrame(0);
+      }
     };
 
     const onPointerMove = (event: PointerEvent) => {
       if (event.pointerType !== "mouse") return;
-      const rect = host.getBoundingClientRect();
-      targetMouseX = (event.clientX - rect.left) / Math.max(1, rect.width);
-      targetMouseY = (event.clientY - rect.top) / Math.max(1, rect.height);
+      const { left, top, size } = getPortraitRect();
+      hoveringPortrait =
+        event.clientX >= left &&
+        event.clientX <= left + size &&
+        event.clientY >= top &&
+        event.clientY <= top + size;
     };
 
     const onPointerLeave = () => {
-      targetMouseX = 0.72;
-      targetMouseY = 0.6;
+      hoveringPortrait = false;
     };
 
     const onVisibility = () => {
       hidden = document.hidden;
       if (hidden) stopLoop();
       else {
-        renderFrame();
+        renderFrame(0);
         startLoop();
       }
     };
 
+    const loadPhoto = (url: string | null, name: string | null) => {
+      if (!url) {
+        uploadedUrl = null;
+        uploadedImg = null;
+        rebuildItems();
+        renderFrame(0);
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        if (settingsRef.current.photoUrl === url) {
+          uploadedUrl = url;
+          uploadedImg = img;
+          const cleanName = name || "Foto";
+          const gridCols = Math.max(24, Math.round(42 * (7 / settingsRef.current.dotSpacing)));
+          items = [sampleImageToPreset(img, cleanName, gridCols)];
+          activeIndex = 0;
+          prevIndex = 0;
+          transitioning = false;
+          transitionProgress = 1;
+          cycleTimer = 0;
+          syncPortraitHostAttrs();
+          renderFrame(0);
+        }
+      };
+      img.onerror = () => {
+        if (settingsRef.current.photoUrl === url) {
+          uploadedUrl = null;
+          uploadedImg = null;
+          rebuildItems();
+          renderFrame(0);
+        }
+      };
+      img.src = url;
+    };
+
     const observer = new MutationObserver(() => {
       palette = readPalette(host);
-      renderFrame();
+      renderFrame(0);
     });
     observer.observe(document.documentElement, {
       attributes: true,
@@ -618,29 +846,36 @@ export function HalftoneCanvas() {
     const colorMedia = window.matchMedia("(prefers-color-scheme: dark)");
     const onSchemeChange = () => {
       palette = readPalette(host);
-      renderFrame();
+      renderFrame(0);
     };
     colorMedia.addEventListener("change", onSchemeChange);
 
-    redrawRef.current = renderFrame;
-    resampleRef.current = resamplePortrait;
+    redrawRef.current = () => renderFrame(0);
+    nextRef.current = triggerNextPortrait;
+    loadPhotoRef.current = loadPhoto;
 
-    const resizeObserver = new ResizeObserver(resize);
-    resizeObserver.observe(host);
-    resize();
-
-    document.fonts.ready.then(() => {
-      resamplePortrait();
-      renderFrame();
-    }).catch(() => undefined);
-
-    if (finePointer && !reducedMotion && !settingsRef.current.paused) {
+    window.addEventListener("resize", resize);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    document.addEventListener("visibilitychange", onVisibility);
+    if (finePointer) {
       window.addEventListener("pointermove", onPointerMove, { passive: true });
       document.addEventListener("pointerleave", onPointerLeave);
-      document.addEventListener("visibilitychange", onVisibility);
-      startLoop();
-    } else if (!reducedMotion && !settingsRef.current.paused) {
-      document.addEventListener("visibilitychange", onVisibility);
+    }
+
+    resize();
+    if (settingsRef.current.photoUrl) {
+      loadPhoto(settingsRef.current.photoUrl, settingsRef.current.photoName);
+    }
+    document.fonts.ready
+      .then(() => {
+        if (!uploadedImg) {
+          rebuildItems();
+          renderFrame(0);
+        }
+      })
+      .catch(() => undefined);
+
+    if (!reducedMotion && !settingsRef.current.paused) {
       startLoop();
     } else {
       host.dataset.animating = "false";
@@ -649,13 +884,15 @@ export function HalftoneCanvas() {
     return () => {
       stopLoop();
       redrawRef.current = null;
-      resampleRef.current = null;
+      nextRef.current = null;
+      loadPhotoRef.current = null;
       observer.disconnect();
-      resizeObserver.disconnect();
       colorMedia.removeEventListener("change", onSchemeChange);
+      window.removeEventListener("resize", resize);
+      window.removeEventListener("scroll", onScroll);
+      document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pointermove", onPointerMove);
       document.removeEventListener("pointerleave", onPointerLeave);
-      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [finePointer, reducedMotion, settings.paused]);
 
@@ -666,10 +903,9 @@ export function HalftoneCanvas() {
       data-halftone-layer
       data-interactive={finePointer && !reducedMotion ? "true" : "false"}
       data-animating={canAnimate ? "true" : "false"}
+      data-hero-fade="1.00"
       aria-hidden="true"
     >
-      <div className={styles.gridLayer} />
-      <div className={styles.glowLayer} />
       <div className={styles.halftoneFallback} />
       <canvas ref={canvasRef} className={styles.halftoneCanvas} data-halftone-canvas />
     </div>
