@@ -30,52 +30,77 @@ export function MotionEnhancements({ rootRef, paused }: MotionEnhancementsProps)
     lenisRef.current = lenis;
 
     const context = gsap.context(() => {
-      root.querySelectorAll<HTMLElement>("[data-reveal]").forEach((element) => {
+      root.querySelectorAll<HTMLElement>("[data-card-reveal]").forEach((element) => {
         gsap.fromTo(
           element,
-          { y: 24, opacity: 0 },
+          { y: 28, opacity: 0 },
           {
             y: 0,
             opacity: 1,
-            duration: 0.8,
+            duration: 0.72,
             ease: "power3.out",
             scrollTrigger: { trigger: element, start: "top 92%", once: true },
           },
         );
       });
+
+      root.querySelectorAll<HTMLElement>("[data-section-parallax]").forEach((element) => {
+        gsap.fromTo(
+          element,
+          { y: 12 },
+          {
+            y: -12,
+            ease: "none",
+            scrollTrigger: {
+              trigger: element,
+              start: "top bottom",
+              end: "bottom top",
+              scrub: 0.8,
+            },
+          },
+        );
+      });
+
+      root.querySelectorAll<HTMLElement>("[data-reveal]").forEach((element) => {
+        gsap.fromTo(
+          element,
+          { y: 20, opacity: 0 },
+          {
+            y: 0,
+            opacity: 1,
+            duration: 0.7,
+            ease: "power3.out",
+            scrollTrigger: { trigger: element, start: "top 92%", once: true },
+          },
+        );
+      });
+
       root.querySelectorAll<HTMLElement>("[data-line-reveal]").forEach((element) => {
         gsap.fromTo(
           element,
           { yPercent: 105 },
           {
             yPercent: 0,
-            duration: 0.95,
+            duration: 0.9,
             ease: "power4.out",
             scrollTrigger: { trigger: element, start: "top 94%", once: true },
           },
         );
       });
+
       gsap.matchMedia(root).add("(min-width: 48rem)", () => {
         root.querySelectorAll<HTMLElement>("[data-drift]").forEach((element) => {
           gsap.fromTo(
             element,
-            { x: 24 },
+            { x: 18 },
             {
-              x: -24,
+              x: -18,
               ease: "none",
               scrollTrigger: { trigger: element, start: "top bottom", end: "bottom top", scrub: 1 },
             },
           );
         });
       });
-      const title = root.querySelector<HTMLElement>("[data-hero-title]");
-      if (title) {
-        gsap.to(title, {
-          y: -36,
-          ease: "none",
-          scrollTrigger: { trigger: title, start: "top top", end: "bottom top", scrub: 1 },
-        });
-      }
     }, root);
 
     const onVisibility = () => {

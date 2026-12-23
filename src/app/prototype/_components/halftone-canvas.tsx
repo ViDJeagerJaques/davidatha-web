@@ -514,7 +514,7 @@ export function HalftoneCanvas() {
       if (fade <= 0.01 || g <= 0.01) return;
       const { cx, cy } = getPortraitRect();
       const { primary, canvas: bg, dark } = palette;
-      const rOuter = Math.min(W, H) * (W < 768 ? 0.52 : 0.46);
+      const rOuter = Math.max(W, H) * (W < 768 ? 0.58 : 0.46);
 
       context.save();
       context.globalCompositeOperation = "source-over";

@@ -218,6 +218,16 @@ test.describe("Batch 10 homepage prototype at /prototype", () => {
       .locator("#latest-activity > div > div")
       .evaluate((el) => getComputedStyle(el).borderRadius);
     expect(cardRadius).toBe("16px");
+
+    await expect(page.getByRole("heading", { name: "Mari bangun sesuatu" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Salin Email" })).toBeVisible();
+    await expect(page.getByText("250402049@student.umri.ac.id")).toBeVisible();
+    await expect(page.getByRole("link", { name: "GitHub" }).first()).toHaveAttribute(
+      "href",
+      "https://github.com/ViDJeagerJaques",
+    );
+    await expect(page.locator("#contact-section").getByText("Guestbook")).toBeVisible();
+    await expect(page.locator("#contact-section").getByText("Segera")).toBeVisible();
   });
 
   test("navbar is transparent over the hero and gains a surface after scrolling", async ({ page }) => {
@@ -326,9 +336,9 @@ test.describe("Batch 10 homepage prototype at /prototype", () => {
     await expect(halftone).toHaveAttribute("data-animating", "false");
     await expect(page.locator("[data-cycle-word]")).toHaveAttribute("data-cycle-word", "know");
 
-    const reveals = page.locator("[data-reveal]");
-    expect(await reveals.count()).toBeGreaterThan(0);
-    for (const element of await reveals.all()) await expect(element).toHaveCSS("opacity", "1");
+    const cards = page.locator("[data-card-reveal]");
+    expect(await cards.count()).toBe(4);
+    for (const element of await cards.all()) await expect(element).toHaveCSS("opacity", "1");
 
     await page.mouse.move(900, 420);
     await expect(page.locator("[data-cursor-ring]")).toHaveCount(0);
