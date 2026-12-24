@@ -1,11 +1,12 @@
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
+import type { PublicHomeData } from "@/lib/server/home-service";
 import { ContactCard } from "./contact-card";
 import styles from "../prototype.module.css";
 
 export { Hero } from "./hero-section";
 
-export function LatestActivity() {
+export function LatestActivity({ now = null }: { now?: PublicHomeData["now"] }) {
   return (
     <section
       id="latest-activity"
@@ -26,11 +27,11 @@ export function LatestActivity() {
                 className={`${styles.display} ${styles.activityTitle}`}
                 data-section-parallax
               >
-                Belum ada aktivitas terbaru
+                {now?.periodLabel ? `Now · ${now.periodLabel}` : "Belum ada aktivitas terbaru"}
               </h2>
               <p className={`${styles.prose} ${styles.muted}`}>
-                Ringkasan ini disiapkan jangka panjang dan tetap jujur saat kosong. Tidak ada
-                aktivitas, tanggal, atau angka contoh yang dikarang.
+                {now?.activitySummary ??
+                  "Ringkasan ini disiapkan jangka panjang dan tetap jujur saat kosong. Tidak ada aktivitas, tanggal, atau angka contoh yang dikarang."}
               </p>
             </div>
             <Link href="/now" className={styles.textLink}>
@@ -44,7 +45,7 @@ export function LatestActivity() {
   );
 }
 
-export function AboutMe() {
+export function AboutMe({ profile = null }: { profile?: PublicHomeData["profile"] }) {
   return (
     <section
       id="about-me"
@@ -68,9 +69,8 @@ export function AboutMe() {
                 Tentang David
               </h2>
               <p className={`${styles.prose} ${styles.muted}`}>
-                David Atha adalah pengembang solo yang berfokus pada sistem informasi, pengelolaan
-                data, dan antarmuka yang tenang serta jelas. Ringkasan profil lengkap tersedia pada
-                halaman Profile.
+                {profile?.bio ??
+                  "David Atha adalah pengembang solo yang berfokus pada sistem informasi, pengelolaan data, dan antarmuka yang tenang serta jelas. Ringkasan profil lengkap tersedia pada halaman Profile."}
               </p>
               <div className={styles.pillRow} aria-label="Teknologi utama">
                 {["Next.js", "TypeScript", "Tailwind CSS", "PostgreSQL", "HTML5 Canvas"].map(
@@ -113,7 +113,38 @@ export function AboutMe() {
   );
 }
 
-export function SelectedProjects() {
+const SAMPLE_PROJECTS = [
+  {
+    num: "01",
+    slug: null,
+    title: "POS Minimarket Kampus",
+    summary:
+      "Deskripsi proyek akan diisi dari CMS. Paragraf ini hanya contoh untuk menilai tipografi, jarak, dan ritme gulir.",
+    meta: "Contoh teks",
+  },
+  {
+    num: "02",
+    slug: null,
+    title: "Personal Digital Ecosystem",
+    summary:
+      "Deskripsi proyek akan diisi dari CMS. Paragraf ini hanya contoh untuk menilai tipografi, jarak, dan ritme gulir.",
+    meta: "Contoh teks",
+  },
+] as const;
+
+export function SelectedProjects({ projects }: { projects?: PublicHomeData["projects"] }) {
+  const enabled = projects ? projects.enabled : true;
+  const items =
+    projects && projects.items.length > 0
+      ? projects.items.map((item, idx) => ({
+          num: String(idx + 1).padStart(2, "0"),
+          slug: item.slug,
+          title: item.title,
+          summary: item.summary,
+          meta: item.contribution,
+        }))
+      : SAMPLE_PROJECTS;
+
   return (
     <section
       id="selected-projects"
@@ -131,35 +162,45 @@ export function SelectedProjects() {
             <h2 className={`${styles.display} ${styles.headingLg}`} data-section-parallax>
               Proyek Pilihan
             </h2>
-            <Link href="/portfolio/projects" className={styles.textLink}>
-              Semua proyek
-              <ArrowRight aria-hidden="true" />
-            </Link>
+            {enabled ? (
+              <Link href="/portfolio/projects" className={styles.textLink}>
+                Semua proyek
+                <ArrowRight aria-hidden="true" />
+              </Link>
+            ) : null}
           </div>
-          <ul className={styles.projectList}>
-            {[
-              { num: "01", title: "POS Minimarket Kampus", meta: "Contoh teks" },
-              { num: "02", title: "Personal Digital Ecosystem", meta: "Contoh teks" },
-            ].map((project) => (
-              <li key={project.title} className={styles.project}>
-                <span className={`${styles.mono} ${styles.muted} ${styles.projectNum}`}>
-                  {project.num}
-                </span>
-                <h3 className={`${styles.display} ${styles.projectTitle}`} data-drift>
-                  <span className={styles.lineMask}>
-                    <span data-line-reveal>{project.title}</span>
+          {!enabled ? (
+            <p className={`${styles.prose} ${styles.muted}`}>
+              Halaman proyek publik sedang dinonaktifkan oleh pemilik.
+            </p>
+          ) : (
+            <ul className={styles.projectList}>
+              {items.map((project) => (
+                <li key={project.title} className={styles.project}>
+                  <span className={`${styles.mono} ${styles.muted} ${styles.projectNum}`}>
+                    {project.num}
                   </span>
-                </h3>
-                <p className={`${styles.prose} ${styles.muted} ${styles.projectNote}`}>
-                  Deskripsi proyek akan diisi dari CMS. Paragraf ini hanya contoh untuk menilai
-                  tipografi, jarak, dan ritme gulir.
-                </p>
-                <p className={`${styles.mono} ${styles.muted} ${styles.projectMeta}`}>
-                  {project.meta}
-                </p>
-              </li>
-            ))}
-          </ul>
+                  <h3 className={`${styles.display} ${styles.projectTitle}`} data-drift>
+                    <span className={styles.lineMask}>
+                      {project.slug ? (
+                        <Link href={`/portfolio/projects/${project.slug}`} data-line-reveal>
+                          {project.title}
+                        </Link>
+                      ) : (
+                        <span data-line-reveal>{project.title}</span>
+                      )}
+                    </span>
+                  </h3>
+                  <p className={`${styles.prose} ${styles.muted} ${styles.projectNote}`}>
+                    {project.summary}
+                  </p>
+                  <p className={`${styles.mono} ${styles.muted} ${styles.projectMeta}`}>
+                    {project.meta}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </div>
     </section>
@@ -180,13 +221,17 @@ export function Closing() {
   );
 }
 
-export function PrototypeFooter() {
+export function PrototypeFooter({ isSandbox = false }: { isSandbox?: boolean }) {
   return (
     <footer className={styles.footer}>
       <div className={`${styles.container} ${styles.footerInner}`}>
-        <p>Prototype homepage · foto asli belum dimasukkan · sebagian teks masih contoh</p>
-        <Link href="/" className={styles.textLink}>
-          Kembali ke beranda
+        <p>
+          {isSandbox
+            ? "Prototype homepage · foto asli belum dimasukkan · sebagian teks masih contoh"
+            : "Personal Digital Ecosystem · davidatha.my.id · foto asli belum dimasukkan"}
+        </p>
+        <Link href={isSandbox ? "/" : "/profile"} className={styles.textLink}>
+          {isSandbox ? "Kembali ke beranda" : "Buka profil"}
         </Link>
       </div>
     </footer>

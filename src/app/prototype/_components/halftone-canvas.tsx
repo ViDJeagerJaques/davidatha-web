@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { useStudioControls } from "./studio-controls";
+import { StudioControlsProvider, useStudioControls } from "./studio-controls";
 import { FINE_POINTER_QUERY, REDUCED_MOTION_QUERY, useMediaQuery } from "./use-media-query";
 import styles from "../prototype.module.css";
 
@@ -318,7 +318,9 @@ function sampleImageToPreset(img: HTMLImageElement, name: string, gridCols = 44)
   return { name, dots: sampleCanvasToDots(off, gridCols, gridCols) };
 }
 
-export function HalftoneCanvas() {
+type CanvasVariant = "hero" | "ambient";
+
+export function HalftoneCanvas({ variant = "hero" }: { variant?: CanvasVariant }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const { settings, setPointCount, nextSignal, setPortraitInfo } = useStudioControls();
@@ -332,6 +334,7 @@ export function HalftoneCanvas() {
   const reportPortraitRef = useRef(setPortraitInfo);
   const lastReportedCount = useRef(-1);
   const lastNextSignal = useRef(nextSignal);
+  const isHero = variant === "hero";
 
   const canAnimate = !reducedMotion && !settings.paused;
 
@@ -690,7 +693,7 @@ export function HalftoneCanvas() {
     const renderFrame = (dt: number) => {
       if (W <= 0 || H <= 0) return;
       const s = settingsRef.current;
-      const heroFade = Math.max(0, 1 - currentScrollY / Math.max(1, H * 0.65));
+      const heroFade = isHero ? Math.max(0, 1 - currentScrollY / Math.max(1, H * 0.65)) : 0;
       host.dataset.heroFade = heroFade.toFixed(2);
 
       drawDiamondGrid(s.showGrid);
@@ -698,14 +701,14 @@ export function HalftoneCanvas() {
 
       let waveCount = 0;
       let portraitCount = 0;
-      if (heroFade > 0.01) {
+      if (isHero && heroFade > 0.01) {
         drawRightGlow(heroFade, s.glowIntensity);
         waveCount = drawHalftoneWave(elapsed, heroFade);
         portraitCount = drawHalftonePortrait(elapsed, heroFade);
       }
 
       const total = waveCount + portraitCount;
-      if (total !== lastReportedCount.current) {
+      if (isHero && total !== lastReportedCount.current) {
         lastReportedCount.current = total;
         reportCountRef.current(total);
       }
@@ -764,7 +767,7 @@ export function HalftoneCanvas() {
       canvas.style.height = `${H}px`;
       context.setTransform(dpr, 0, 0, dpr, 0, 0);
       dust = initDustParticles(W, H);
-      rebuildItems();
+      if (isHero) rebuildItems();
       renderFrame(0);
     };
 
@@ -894,20 +897,29 @@ export function HalftoneCanvas() {
       window.removeEventListener("pointermove", onPointerMove);
       document.removeEventListener("pointerleave", onPointerLeave);
     };
-  }, [finePointer, reducedMotion, settings.paused]);
+  }, [finePointer, isHero, reducedMotion, settings.paused]);
 
   return (
     <div
       ref={hostRef}
       className={styles.halftoneLayer}
       data-halftone-layer
+      data-variant={variant}
       data-interactive={finePointer && !reducedMotion ? "true" : "false"}
       data-animating={canAnimate ? "true" : "false"}
-      data-hero-fade="1.00"
+      data-hero-fade={isHero ? "1.00" : "0.00"}
       aria-hidden="true"
     >
       <div className={styles.halftoneFallback} />
       <canvas ref={canvasRef} className={styles.halftoneCanvas} data-halftone-canvas />
     </div>
+  );
+}
+
+export function AmbientBackgroundCanvas() {
+  return (
+    <StudioControlsProvider>
+      <HalftoneCanvas variant="ambient" />
+    </StudioControlsProvider>
   );
 }

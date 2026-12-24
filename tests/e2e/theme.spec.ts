@@ -18,7 +18,7 @@ test("the layout serves the approved SVG favicon", async ({ page }) => {
 });
 
 test("theme choices keep equal dimensions and fixed label positions on desktop and mobile", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/profile");
   const field = page.getByRole("group", { name: "Tema" });
   const system = field.getByRole("radio", { name: "System" });
   const darkChoice = field.getByRole("radio", { name: "Dark" });
@@ -73,7 +73,7 @@ test("System tracks the OS, keyboard selects a theme and reset only removes the 
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (entry) => { if (/hydrat/i.test(entry.text())) errors.push(entry.text()); });
   await page.emulateMedia({ colorScheme: "light" });
-  await page.goto("/");
+  await page.goto("/profile");
   const root = page.locator("html");
   const system = page.getByRole("radio", { name: "System" });
   const darkChoice = page.getByRole("radio", { name: "Dark" });
@@ -125,12 +125,12 @@ test("System tracks the OS, keyboard selects a theme and reset only removes the 
 test("the head script applies a saved choice before React bundles run", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await page.addInitScript((name) => localStorage.setItem(name, "dark"), key);
-  await page.route("**/", async (route) => {
+  await page.route("**/profile", async (route) => {
     const response = await route.fetch();
     await route.fulfill({ response, headers: { ...response.headers(), "content-security-policy": "default-src 'self'; script-src 'self'; object-src 'none'" } });
   });
   await page.route("**/_next/**/*.js*", (route) => route.abort());
-  await page.goto("/");
+  await page.goto("/profile");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(page.locator("html")).toHaveCSS("background-color", dark);
 });
@@ -142,10 +142,10 @@ test("invalid or unavailable storage falls back to System", async ({ page }) => 
       Object.defineProperty(window, "localStorage", { get: () => { throw new DOMException("Blocked", "SecurityError"); } });
     } else localStorage.setItem(name, "bad-value");
   }, key);
-  await page.goto("/");
+  await page.goto("/profile");
   await expect(page.getByRole("radio", { name: "System" })).toBeChecked();
   await expect(page.locator("html")).toHaveCSS("background-color", dark);
-  await page.goto("/?blocked");
+  await page.goto("/profile?blocked");
   await expect(page.getByRole("radio", { name: "System" })).toBeChecked();
   await expect(page.getByRole("radio", { name: "Light" })).toBeEnabled();
   await page.locator("label").filter({ has: page.getByRole("radio", { name: "Light" }) }).click();
@@ -157,9 +157,9 @@ test("invalid or unavailable storage falls back to System", async ({ page }) => 
 test.describe("JavaScript unavailable", () => {
   test.use({ javaScriptEnabled: false, colorScheme: "dark" });
   test("the initial CSS still follows the OS", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/profile");
     await expect(page.locator("html")).toHaveCSS("background-color", dark);
-    await expect(page.getByRole("heading", { name: "Personal Digital Ecosystem" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(page.getByRole("radio", { name: "Dark" })).toBeDisabled();
   });
 });

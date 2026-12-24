@@ -20,7 +20,7 @@ export default function PrototypePage() {
   return (
     <PrototypeShell
       className={[displayFont.variable, bodyFont.variable, monoFont.variable].join(" ")}
-      footer={<PrototypeFooter />}
+      footer={<PrototypeFooter isSandbox />}
     >
       <Hero />
       <LatestActivity />

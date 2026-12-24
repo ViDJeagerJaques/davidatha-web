@@ -483,3 +483,74 @@ test.describe("Batch 10 homepage prototype at /prototype", () => {
     }
   });
 });
+
+test.describe("Homepage at / (Batch 10 applied)", () => {
+  test.describe.configure({ timeout: 60_000 });
+
+  test("renders hero, 5-layer canvas, sections 01-04, Contact, active Home nav, Ctrl+K, and hides Studio Controls by default", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+
+    const banner = page.getByRole("banner");
+    const nav = banner.getByRole("navigation", { name: "Navigasi utama" });
+    for (const group of GROUPS) await expect(nav.getByText(group, { exact: true })).toBeVisible();
+    await expect(nav.getByRole("button", { name: /^Home/ })).toHaveAttribute("data-active", "true");
+    await expect(banner.getByRole("button", { name: "Studio Controls" })).toHaveCount(0);
+
+    await expect(page.locator("[data-hero-label]")).toHaveText("Hi, this is me");
+    await expect(page.getByRole("heading", { level: 1, name: "David Atha" })).toBeVisible();
+    await expect(page.locator("[data-hero-question]")).toHaveAttribute("aria-label", "What do you want to know?");
+    await expect(page.getByRole("link", { name: /Lihat proyek/i })).toHaveAttribute("href", "/portfolio/projects");
+    await expect(page.getByRole("link", { name: /Tentang David/i })).toHaveAttribute("href", "/profile");
+
+    const layer = page.locator("[data-halftone-layer]");
+    await expect(layer).toHaveAttribute("data-variant", "hero");
+    await expect(layer).toHaveAttribute("data-animating", "true");
+
+    await expect(page.locator("#latest-activity")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Belum ada aktivitas terbaru" })).toBeVisible();
+    await expect(page.locator("#about-me")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Tentang David" })).toBeVisible();
+    await expect(page.locator("#selected-projects")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Proyek Pilihan" })).toBeVisible();
+    await expect(page.locator("#contact-section")).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Mari bangun sesuatu/i })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Salin Email/i })).toBeVisible();
+    await expect(page.getByRole("link", { name: /GitHub/i }).first()).toBeVisible();
+    await expect(page.getByText("Guestbook").first()).toBeVisible();
+
+    await page.keyboard.press("Control+k");
+    const palette = page.getByRole("dialog", { name: "Palet perintah" });
+    await expect(palette).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(palette).toHaveCount(0);
+
+    await banner.getByRole("button", { name: /^Ganti ke mode/ }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    expect(await horizontalOverflow(page)).toBe(false);
+  });
+
+  test("keeps content visible under reduced motion, avoids overflow across viewports, and applies ambient grid+dust on /profile", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    for (const width of [320, 390, 768, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto("/");
+      expect(await horizontalOverflow(page), `home overflow at ${width}px`).toBe(false);
+    }
+
+    await expect(page.locator("[data-halftone-layer]")).toHaveAttribute("data-animating", "false");
+    const contactSection = page.locator("#contact-section");
+    await contactSection.scrollIntoViewIfNeeded();
+    await expect(contactSection).toHaveCSS("opacity", "1");
+
+    await page.goto("/profile");
+    await expect(page.locator("[data-halftone-layer]")).toHaveAttribute("data-variant", "ambient");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    expect(await horizontalOverflow(page)).toBe(false);
+  });
+});

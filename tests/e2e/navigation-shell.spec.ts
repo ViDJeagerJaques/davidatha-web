@@ -4,7 +4,7 @@ test.describe("TASK-024 responsive workspace shell and navigation", () => {
   test("renders the seven SITEMAP groups, active markers, and no fake links for P1/P2 on desktop", async ({ page }) => {
     test.setTimeout(90_000);
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto("/");
+    await page.goto("/profile");
 
     const desktopNav = page.getByRole("navigation", { name: "Navigasi utama" });
     await expect(desktopNav).toBeVisible();
@@ -13,8 +13,8 @@ test.describe("TASK-024 responsive workspace shell and navigation", () => {
       await expect(desktopNav.getByRole("button", { name: new RegExp(`^${group}`) })).toBeVisible();
     }
 
-    const activeHomeLink = desktopNav.getByRole("link", { name: "Home", exact: true });
-    await expect(activeHomeLink).toHaveAttribute("aria-current", "page");
+    const activeProfileLink = desktopNav.getByRole("link", { name: "About Me", exact: true });
+    await expect(activeProfileLink).toHaveAttribute("aria-current", "page");
 
     // Expand Campus (P1) and verify it contains no active <a> links and omits Academic Transcript
     await desktopNav.getByRole("button", { name: /^Campus/ }).click();
@@ -34,7 +34,7 @@ test.describe("TASK-024 responsive workspace shell and navigation", () => {
 
   test("supports mobile menu toggle, Escape key close with focus return, and 320px responsiveness", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
-    await page.goto("/");
+    await page.goto("/profile");
 
     const menuButton = page.getByRole("button", { name: "Menu", exact: true });
     await expect(menuButton).toBeVisible();
@@ -58,7 +58,7 @@ test.describe("TASK-024 responsive workspace shell and navigation", () => {
 
   test("keyboard Tab reaches skip link and home monogram link cleanly", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto("/");
+    await page.goto("/profile");
 
     await page.keyboard.press("Tab");
     await expect(page.getByRole("link", { name: "Lewati ke konten utama" })).toBeFocused();

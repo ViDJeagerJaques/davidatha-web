@@ -443,6 +443,15 @@ Ukuran ditulis sebagai ukuran / line-height / bobot / tracking. H1 menggunakan S
 - [Instrument Serif — Google Fonts OFL](https://github.com/google/fonts/blob/main/ofl/instrumentserif/OFL.txt)
 - [Geist — Vercel](https://github.com/vercel/geist-font)
 
+### Panduan Background, Hero, dan Interaksi Halaman Publik (Batch 10)
+
+- **Background bersama semua halaman publik:** Diamond grid 45 derajat (step 56px desktop, 44px mobile, garis 1px, intersection nodes radius 1.15px) dan ambient dust particles (75 desktop, 60 mobile) memakai komponen bersama `AmbientBackgroundCanvas` (`HalftoneCanvas` varian `"ambient"`).
+- **Lapisan khusus hero homepage:** Radial glow, 3D diagonal halftone wave, dan halftone portrait (`Bust`, `DA`, `Emblem` atau foto pemilik saat tersedia) hanya dirender di hero homepage (`/`, dan sandbox `/prototype`), tidak dipasang di halaman publik lainnya.
+- **Palet dan tipografi:** Tetap memakai token `--pde-*` pada `src/app/theme.css` untuk light dan dark mode. Font tetap `Bricolage Grotesque` (display), `Plus Jakarta Sans` (body dan UI), dan `IBM Plex Mono` (label kecil).
+- **Struktur Home:** Hero dengan pencarian `Ctrl+K`, diikuti section bernomor `01 Latest Activity`, `02 About Me`, `03 Proyek Pilihan`, dan `04 Contact` dalam kartu frosted glass.
+- **Gerakan dan pointer:** Scroll reveal memakai GSAP ScrollTrigger (`opacity: 0 -> 1`, `translateY: 48 -> 0`, `scale: 0.98 -> 1`, durasi `0.9s`, stagger `0.08s`), nonaktif saat `prefers-reduced-motion`. Cursor jejak titik halftone hanya aktif pada perangkat pointer halus tanpa cincin atau label teks.
+- **Studio Controls:** Tersembunyi dari pengunjung umum; hanya dapat dibuka di pengembangan lokal melalui parameter `?studio=1`.
+
 ### Revision history
 
 | Versi | Tanggal | Status | Perubahan |
@@ -450,3 +459,4 @@ Ukuran ditulis sebagai ukuran / line-height / bobot / tracking. H1 menggunakan S
 | v0.1.0 | 6 Desember 2026 | Draft — Pending Design Review | Draft Phase 06 Batch 01, DS-01–DS-14, token dua tema, aturan komponen dan daftar keputusan review. |
 | v0.1.1 | 6 Desember 2026 | Draft — Pending Design Review | DS-REV-01–06 dan rujukan spesifikasi UI/UX Batch 02. |
 | v0.2.0 | 6 Desember 2026 | Approved Design Baseline | FDA-01–13, token tetap, kontras dihitung ulang, serta scope P0/P2 dan gate rilis diselaraskan. |
+| v0.2.1 | 24 Desember 2026 | Applied on Home & Public Shell | Menambahkan panduan background diamond grid & dust bersama semua page, hero-only glow/wave/portrait, scroll reveal, cursor jejak titik, struktur Home `01`–`04`, dan Studio Controls tersembunyi. |

@@ -85,7 +85,7 @@ test.describe("TASK-061 logo motion, stop control, and 390px mobile viewport che
 
   test("respects prefers-reduced-motion: reduce and keeps admin login static", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto("/");
+    await page.goto("/profile");
 
     const visual = page.getByRole("link", { name: "Beranda davidatha.my.id" }).locator("[data-logo-motion]");
     await expect(visual).toHaveAttribute("data-logo-motion", "static");
