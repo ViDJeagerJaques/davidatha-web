@@ -271,6 +271,11 @@ Jalankan pnpm db:generate untuk menghasilkan SQL dan review; pnpm db:migrate tes
 - Validasi file ([media-validation.ts](../../src/lib/server/media-validation.ts)) memeriksa magic bytes serta struktur container/chunk/header/trailer (PNG `IHDR`/`IDAT`/`IEND`/CRC/zlib, JPEG `SOI`/`SOF`/`EOI`, WebP `RIFF`/`WEBP`, PDF header/`obj`/`%%EOF`) dan tidak mengklaim cakupan parser spesifikasi penuh.
 - Keterbatasan dan residual gate: isolasi IAM lintas dua bucket eksisting belum dapat dibuktikan dengan satu bucket `davidatha-dev` (residual gate sebelum produksi); `r2.dev` public development URL dan custom domain wajib tetap nonaktif pada dashboard Cloudflare; presigned PUT direct upload tidak dapat ditegakkan oleh server setelah URL diterbitkan dan batas aplikasi bukan hard cap tagihan Cloudflare.
 
+### Mode Preview Read-Only Terisolasi (Izin Pemilik Batch 10)
+
+- Atas izin pemilik pada Batch 10, `validateRuntimeEnvironment` pada [environment.ts](../../src/lib/server/environment.ts) (dipanggil oleh [instrumentation.ts](../../src/instrumentation.ts)) mengizinkan `VERCEL_ENV="preview"` saat `APP_ENV` kosong atau `"preview"` dalam mode `preview-readonly` agar halaman publik (`/`, `/profile`, `/now`, `/contact`, `/portfolio/projects`, `/portfolio/github`, `/prototype`) dapat tampil dengan data kosong jujur atau teks contoh berlabel.
+- `validateEnvironment` tetap fail-closed menolak `VERCEL_ENV="preview"` pada seluruh modul database, autentikasi, R2, backup, maintenance, migrasi, serta rute admin dan mutasi apa pun. Meskipun kredensial produksi secara tidak sengaja berada di environment preview, modul data/auth/storage tetap menolak koneksi dan halaman publik tetap fallback ke keadaan kosong jujur. `distribution_hold` tetap `true`.
+
 ## 19. Riwayat revisi
 
 | Versi | Tanggal | Perubahan |
@@ -291,3 +296,4 @@ Jalankan pnpm db:generate untuk menghasilkan SQL dan review; pnpm db:migrate tes
 | v0.1.13 | 8 Desember 2026 | TASK-019 remediasi (`F-01`–`F-06`): bounded streaming, post-write final verification, batasan `R2BudgetGuard`, cleanup terverifikasi, dan gate `TASK-020`. |
 | v0.1.14 | 8 Desember 2026 | TASK-020: dokumentasikan migration `0006`, `media-runtime-grants.sql`, kuota persisten, validasi struktural, dan residual gate produksi. |
 | v0.1.15 | 8 Desember 2026 | TASK-020 remediasi (`F-01`–`F-10`): replay staging key/TTL tetap, idempotency finalize penuh, `ALG-010` media/parent/hold, rekonsiliasi orphan `final/`, accounting atomik tanpa `GREATEST(0, ...)`, attachment replay/kardinalitas, batas dekompresi PNG 32 MB / 8192 px, dan validasi expiry grant. |
+| v0.1.16 | 24 Desember 2026 | Batch 10: catat izin pemilik untuk mode Preview read-only terisolasi (`preview-readonly` pada instrumentation; DB/auth/R2/admin/mutasi tetap fail-closed via `validateEnvironment`). |

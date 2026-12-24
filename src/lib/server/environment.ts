@@ -1,5 +1,6 @@
 export type LocalEnvironment = "development" | "test";
 export type AppEnvironment = LocalEnvironment | "production";
+export type RuntimeEnvironment = AppEnvironment | "preview-readonly";
 type DatabasePurpose = "migration" | "runtime" | "operator";
 
 export type ValidateEnvironmentOptions = {
@@ -15,7 +16,8 @@ function isProductionVerified(options?: ValidateEnvironmentOptions): boolean {
 
 /**
  * Validate active environment fail-closed.
- * Preview remains disabled; production requires explicit resource verification.
+ * Preview remains disabled for database, auth, storage, and mutations;
+ * production requires explicit resource verification.
  */
 export function validateEnvironment(
   value: string | undefined,
@@ -38,6 +40,22 @@ export function validateEnvironment(
     return "production";
   }
   throw new Error("APP_ENV must be development, test, or verified production; preview is disabled");
+}
+
+/**
+ * Validate server startup environment for Next.js instrumentation.
+ * Permits Vercel Preview strictly in isolated read-only mode (public pages with empty/sample state),
+ * while database, auth, R2, and admin/mutation modules stay fail-closed via validateEnvironment.
+ */
+export function validateRuntimeEnvironment(
+  value: string | undefined,
+  vercelEnvironment?: string,
+  options?: ValidateEnvironmentOptions,
+): RuntimeEnvironment {
+  if (vercelEnvironment === "preview" && (!value || value === "preview")) {
+    return "preview-readonly";
+  }
+  return validateEnvironment(value, vercelEnvironment, options);
 }
 
 function isLoopbackHost(hostname: string): boolean {

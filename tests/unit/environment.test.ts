@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { authEnvironment } from "../../src/lib/server/auth-policy";
-import { validateDatabaseIdentity, validateDatabaseUrl, validateEnvironment } from "../../src/lib/server/environment";
+import { validateDatabaseIdentity, validateDatabaseUrl, validateEnvironment, validateRuntimeEnvironment } from "../../src/lib/server/environment";
 import { r2Environment } from "../../src/lib/server/r2-storage";
 
 describe("environment isolation", () => {
@@ -14,6 +14,36 @@ describe("environment isolation", () => {
     expect(validateEnvironment("test")).toBe("test");
     expect(validateEnvironment("production", undefined, { productionResourcesVerified: true })).toBe("production");
     expect(validateEnvironment("production", "production", { productionResourcesVerified: true })).toBe("production");
+  });
+
+  it("permits isolated read-only preview startup while keeping auth, R2, DB, and unknown environments fail-closed", () => {
+    expect(validateRuntimeEnvironment(undefined, "preview")).toBe("preview-readonly");
+    expect(validateRuntimeEnvironment("preview", "preview")).toBe("preview-readonly");
+    expect(() => validateRuntimeEnvironment("production", "preview", { productionResourcesVerified: true })).toThrow();
+    expect(() => validateRuntimeEnvironment("development", "preview")).toThrow();
+    expect(() => validateRuntimeEnvironment("invalid", "preview")).toThrow();
+    expect(() => validateRuntimeEnvironment("preview")).toThrow();
+    expect(validateRuntimeEnvironment("production", "production", { productionResourcesVerified: true })).toBe("production");
+
+    const fakeSecret = "a".repeat(64);
+    expect(() =>
+      authEnvironment({
+        APP_ENV: "preview",
+        VERCEL_ENV: "preview",
+        BETTER_AUTH_SECRET: fakeSecret,
+        BETTER_AUTH_URL: "https://davidatha.my.id",
+      }),
+    ).toThrow();
+    expect(() =>
+      r2Environment({
+        APP_ENV: "preview",
+        VERCEL_ENV: "preview",
+        R2_ACCOUNT_ID: "b".repeat(32),
+        R2_ACCESS_KEY_ID: "k",
+        R2_SECRET_ACCESS_KEY: "s",
+        R2_BUCKET: "davidatha-prod",
+      }),
+    ).toThrow();
   });
 
   it("rejects absent, remote and cross-environment local database targets", () => {
