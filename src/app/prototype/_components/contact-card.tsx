@@ -8,7 +8,7 @@ import styles from "../prototype.module.css";
 const CAMPUS_EMAIL = "250402049@student.umri.ac.id";
 const GITHUB_URL = "https://github.com/ViDJeagerJaques";
 
-export function ContactCard() {
+export function ContactCard({ index = "04" }: { index?: string } = {}) {
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<number | undefined>(undefined);
 
@@ -40,7 +40,7 @@ export function ContactCard() {
   return (
     <div className={styles.sectionCard} data-card-reveal>
       <div className={styles.sectionMarker}>
-        <span className={styles.sectionIndexPill}>04</span>
+        <span className={styles.sectionIndexPill}>{index}</span>
         <span className={styles.sectionMarkerLabel}>{"// CONTACT"}</span>
         <span className={styles.sectionMarkerRule} aria-hidden="true" />
       </div>

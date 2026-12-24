@@ -594,5 +594,10 @@ test.describe("Homepage at / (Batch 10 applied)", () => {
     await expect(page.getByRole("button", { name: /Salin Email/i })).toBeVisible();
     await expect(page.getByRole("link", { name: /GitHub/i }).first()).toBeVisible();
     await expect(page.locator("#contact-section").getByText("Guestbook")).toBeVisible();
+
+    const contactIndices = await page
+      .locator("[data-card-reveal] > div:first-child > span:first-child")
+      .allInnerTexts();
+    expect(contactIndices).toEqual(["01", "02", "03"]);
   });
 });

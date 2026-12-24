@@ -34,6 +34,13 @@ export default async function PublicContactPage({
     profile = null;
   }
 
+  const hasCmsContacts = Boolean(profile && profile.contacts.length > 0);
+  const hasSocialLinks = Boolean(profile && profile.socialLinks.length > 0);
+  let nextIndex = 2;
+  const emptyOrContactsIndex = String(nextIndex++).padStart(2, "0");
+  const socialIndex = hasSocialLinks ? String(nextIndex++).padStart(2, "0") : null;
+  const contactCardIndex = String(nextIndex).padStart(2, "0");
+
   return (
     <PublicPageShell>
       <PublicPageHeader
@@ -48,18 +55,18 @@ export default async function PublicContactPage({
         ]}
       />
 
-      {!profile || (profile.contacts.length === 0 && profile.socialLinks.length === 0) ? (
+      {!hasCmsContacts && !hasSocialLinks ? (
         <PublicEmptyCard
-          index="02"
+          index={emptyOrContactsIndex}
           marker="KEADAAN KOSONG"
           title="Metode kontak CMS belum tersedia"
           message="Metode kontak publik dari CMS belum tersedia. Anda tetap dapat menghubungi melalui kanal resmi di bawah."
         />
       ) : (
         <>
-          {profile.contacts.length > 0 ? (
+          {hasCmsContacts && profile ? (
             <PublicSectionCard
-              index="02"
+              index={emptyOrContactsIndex}
               marker="METODE KONTAK"
               title="Metode Kontak yang Diizinkan"
               ariaLabelledBy="contact-methods-heading"
@@ -78,9 +85,9 @@ export default async function PublicContactPage({
             </PublicSectionCard>
           ) : null}
 
-          {profile.socialLinks.length > 0 ? (
+          {hasSocialLinks && profile && socialIndex ? (
             <PublicSectionCard
-              index={profile.contacts.length > 0 ? "03" : "02"}
+              index={socialIndex}
               marker="TAUTAN SOSIAL"
               title="Tautan Sosial"
               ariaLabelledBy="contact-social-heading"
@@ -106,7 +113,7 @@ export default async function PublicContactPage({
 
       <section id="contact-section" className={styles.section} aria-labelledby="prototype-contact-heading">
         <div className={styles.container}>
-          <ContactCard />
+          <ContactCard index={contactCardIndex} />
         </div>
       </section>
     </PublicPageShell>

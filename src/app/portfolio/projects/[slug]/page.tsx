@@ -45,6 +45,18 @@ export default async function PublicProjectDetailPage({
   }
 
   const parsedDoc = parseStoredRichText(project.body);
+  let sectionIndex = 3;
+  const nextIndex = () => String(sectionIndex++).padStart(2, "0");
+  const hasCaseStudy = Boolean(
+    project.background || project.objective || project.method || project.documentation,
+  );
+  const caseStudyIndex = hasCaseStudy ? nextIndex() : null;
+  const notesIndex = parsedDoc ? nextIndex() : null;
+  const techIndex = project.technologies.length > 0 ? nextIndex() : null;
+  const linksIndex =
+    project.demoUrl || project.downloadUrl || project.repositoryReferences.length > 0
+      ? nextIndex()
+      : null;
   const metaParts = [
     project.domainStatus,
     project.startedOn ? `Mulai ${project.startedOn}` : null,
@@ -96,8 +108,8 @@ export default async function PublicProjectDetailPage({
         </div>
       </PublicSectionCard>
 
-      {project.background || project.objective || project.method || project.documentation ? (
-        <PublicSectionCard index="03" marker="STUDI KASUS" title="Detail Studi Kasus">
+      {caseStudyIndex ? (
+        <PublicSectionCard index={caseStudyIndex} marker="STUDI KASUS" title="Detail Studi Kasus">
           {project.background ? (
             <p className={styles.prose}><strong>Latar Belakang:</strong> {project.background}</p>
           ) : null}
@@ -113,8 +125,8 @@ export default async function PublicProjectDetailPage({
         </PublicSectionCard>
       ) : null}
 
-      {parsedDoc ? (
-        <PublicSectionCard index="04" marker="CATATAN PROYEK" title="Catatan Proyek">
+      {notesIndex && parsedDoc ? (
+        <PublicSectionCard index={notesIndex} marker="CATATAN PROYEK" title="Catatan Proyek">
           <RichTextRenderer
             doc={parsedDoc}
             contentId={project.id}
@@ -124,8 +136,8 @@ export default async function PublicProjectDetailPage({
         </PublicSectionCard>
       ) : null}
 
-      {project.technologies.length > 0 ? (
-        <PublicSectionCard index="05" marker="TEKNOLOGI" title="Teknologi">
+      {techIndex ? (
+        <PublicSectionCard index={techIndex} marker="TEKNOLOGI" title="Teknologi">
           <ul className={styles.pillRow}>
             {project.technologies.map((tech) => (
               <li key={tech} className={styles.pill}>
@@ -136,8 +148,8 @@ export default async function PublicProjectDetailPage({
         </PublicSectionCard>
       ) : null}
 
-      {project.demoUrl || project.downloadUrl || project.repositoryReferences.length > 0 ? (
-        <PublicSectionCard index="06" marker="TAUTAN TERSEDIA" title="Tautan Tersedia">
+      {linksIndex ? (
+        <PublicSectionCard index={linksIndex} marker="TAUTAN TERSEDIA" title="Tautan Tersedia">
           <ul className={styles.subpageCardList}>
             {project.demoUrl ? (
               <li className={styles.subpageItemCard}>
