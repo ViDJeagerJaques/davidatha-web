@@ -86,13 +86,11 @@ test.describe("Batch 10 homepage prototype at /prototype", () => {
     const headingColor = await heading.evaluate((el) => getComputedStyle(el).color);
     const questionColor = await question.evaluate((el) => getComputedStyle(el).color);
     const wordEl = page.locator("[data-cycle-word]");
-    const wordColor = await wordEl.evaluate((el) => getComputedStyle(el).color);
-    const wordDecoration = await wordEl.evaluate((el) => getComputedStyle(el).textDecorationLine);
 
     expect(labelColor).not.toBe(headingColor);
     expect(headingColor).toBe(questionColor);
-    expect(wordColor).toBe(questionColor);
-    expect(wordDecoration).toBe("none");
+    await expect(wordEl).toHaveCSS("color", questionColor);
+    await expect(wordEl).toHaveCSS("text-decoration-line", "none");
 
     const firstWord = await wordEl.getAttribute("data-cycle-word");
     expect(CYCLE_WORDS).toContain(firstWord);
