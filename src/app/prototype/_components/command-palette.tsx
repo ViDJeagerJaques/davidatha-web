@@ -110,10 +110,12 @@ export function CommandPalette({
   open,
   onClose,
   reducedMotion,
+  includeSections = true,
 }: {
   open: boolean;
   onClose: () => void;
   reducedMotion: boolean;
+  includeSections?: boolean;
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -123,16 +125,21 @@ export function CommandPalette({
   const dialogId = "prototype-command-palette";
   const listboxId = useId();
 
+  const availableCommands = useMemo(
+    () => (includeSections ? ALL_COMMANDS : ROUTE_COMMANDS),
+    [includeSections],
+  );
+
   const filtered = useMemo(() => {
     const normalized = query.trim().toLowerCase();
-    if (!normalized) return ALL_COMMANDS;
-    return ALL_COMMANDS.filter(
+    if (!normalized) return availableCommands;
+    return availableCommands.filter(
       (item) =>
         item.label.toLowerCase().includes(normalized) ||
         item.group.toLowerCase().includes(normalized) ||
         item.keywords.includes(normalized),
     );
-  }, [query]);
+  }, [query, availableCommands]);
 
   const safeActiveIndex = filtered.length === 0 ? -1 : Math.min(activeIndex, filtered.length - 1);
   const activeOptionId = safeActiveIndex >= 0 ? `${listboxId}-${filtered[safeActiveIndex].id}` : undefined;

@@ -518,7 +518,7 @@ test.describe("Homepage at / (Batch 10 applied)", () => {
     await expect(page.getByRole("heading", { name: /Mari bangun sesuatu/i })).toBeVisible();
     await expect(page.getByRole("button", { name: /Salin Email/i })).toBeVisible();
     await expect(page.getByRole("link", { name: /GitHub/i }).first()).toBeVisible();
-    await expect(page.getByText("Guestbook").first()).toBeVisible();
+    await expect(page.locator("#contact-section").getByText("Guestbook")).toBeVisible();
 
     await page.keyboard.press("Control+k");
     const palette = page.getByRole("dialog", { name: "Palet perintah" });
@@ -550,5 +550,49 @@ test.describe("Homepage at / (Batch 10 applied)", () => {
     await expect(page.locator("[data-halftone-layer]")).toHaveAttribute("data-variant", "ambient");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     expect(await horizontalOverflow(page)).toBe(false);
+  });
+
+  test("all public subpages share top 7-group navbar, Ctrl+K, ambient grid+dust, honest empty states, no old sidebar, and zero overflow", async ({
+    page,
+  }) => {
+    const subpages = [
+      { path: "/now", heading: "Now", emptyText: /Belum ada aktivitas terbaru/i },
+      { path: "/profile", heading: "Profil", emptyText: /Profil belum dipublikasikan/i },
+      { path: "/contact", heading: "Kontak", emptyText: /Metode kontak CMS belum tersedia/i },
+      { path: "/portfolio/projects", heading: "Proyek", emptyText: /Belum ada proyek publik/i },
+      { path: "/portfolio/github", heading: "GitHub Activity", emptyText: /Belum ada referensi repositori/i },
+    ];
+
+    for (const subpage of subpages) {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.goto(subpage.path);
+
+      const banner = page.getByRole("banner");
+      const nav = banner.getByRole("navigation", { name: "Navigasi utama" });
+      for (const group of GROUPS) await expect(nav.getByText(group, { exact: true })).toBeVisible();
+      await expect(page.locator("aside")).toHaveCount(0);
+      await expect(banner.getByRole("button", { name: "Studio Controls" })).toHaveCount(0);
+
+      await expect(page.locator("[data-halftone-layer]")).toHaveAttribute("data-variant", "ambient");
+      await expect(page.getByRole("heading", { level: 1, name: subpage.heading })).toBeVisible();
+      await expect(page.getByText(subpage.emptyText).first()).toBeVisible();
+
+      const trigger = page.getByRole("button", { name: /Cari halaman atau ketik perintah/i });
+      await expect(trigger).toBeVisible();
+      await page.keyboard.press("Control+k");
+      const palette = page.getByRole("dialog", { name: "Palet perintah" });
+      await expect(palette).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(palette).toHaveCount(0);
+
+      expect(await horizontalOverflow(page), `${subpage.path} desktop overflow`).toBe(false);
+      await page.setViewportSize({ width: 390, height: 844 });
+      expect(await horizontalOverflow(page), `${subpage.path} mobile overflow`).toBe(false);
+    }
+
+    await page.goto("/contact");
+    await expect(page.getByRole("button", { name: /Salin Email/i })).toBeVisible();
+    await expect(page.getByRole("link", { name: /GitHub/i }).first()).toBeVisible();
+    await expect(page.locator("#contact-section").getByText("Guestbook")).toBeVisible();
   });
 });

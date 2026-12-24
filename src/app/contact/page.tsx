@@ -1,5 +1,11 @@
-import Link from "next/link";
-import { WorkspaceShell } from "@/components/shell/WorkspaceShell";
+import { ContactCard } from "@/app/prototype/_components/contact-card";
+import {
+  PublicEmptyCard,
+  PublicPageHeader,
+  PublicPageShell,
+  PublicSectionCard,
+} from "@/app/prototype/_components/public-page-layout";
+import styles from "@/app/prototype/prototype.module.css";
 import { connectDatabase } from "@/db/connection";
 import { getPublicProfileBundle } from "@/lib/server/profile-service";
 
@@ -29,69 +35,80 @@ export default async function PublicContactPage({
   }
 
   return (
-    <WorkspaceShell socialLinks={profile?.socialLinks}>
-      <div className="mx-auto max-w-3xl space-y-8">
-        <header className="space-y-2 border-b border-current/15 pb-4">
-        <nav aria-label="Navigasi" className="flex flex-wrap gap-4 text-xs">
-          <Link href="/" className="text-link underline underline-offset-4">
-            Beranda
-          </Link>
-          <Link href="/profile" className="text-link underline underline-offset-4">
-            Profil
-          </Link>
-          <Link href="/now" className="text-link underline underline-offset-4">
-            Now
-          </Link>
-        </nav>
-        <h1 className="type-editorial text-4xl">Kontak</h1>
-      </header>
+    <PublicPageShell>
+      <PublicPageHeader
+        index="01"
+        marker="CONTACT"
+        title="Kontak"
+        lead="Kanal komunikasi resmi yang diizinkan untuk kolaborasi, pertanyaan teknis, dan pesan."
+        breadcrumbs={[
+          { label: "Beranda", href: "/" },
+          { label: "Profil", href: "/profile" },
+          { label: "Now", href: "/now" },
+        ]}
+      />
 
       {!profile || (profile.contacts.length === 0 && profile.socialLinks.length === 0) ? (
-        <p className="rounded border border-dashed border-current/25 p-6 text-sm opacity-80">
-          Metode kontak publik belum tersedia.
-        </p>
+        <PublicEmptyCard
+          index="02"
+          marker="KEADAAN KOSONG"
+          title="Metode kontak CMS belum tersedia"
+          message="Metode kontak publik dari CMS belum tersedia. Anda tetap dapat menghubungi melalui kanal resmi di bawah."
+        />
       ) : (
-        <div className="space-y-6">
+        <>
           {profile.contacts.length > 0 ? (
-            <section aria-labelledby="contact-methods-heading" className="space-y-2">
-              <h2 id="contact-methods-heading" className="type-functional text-base font-semibold">
-                Metode Kontak yang Diizinkan
-              </h2>
-              <ul className="space-y-2 text-sm">
+            <PublicSectionCard
+              index="02"
+              marker="METODE KONTAK"
+              title="Metode Kontak yang Diizinkan"
+              ariaLabelledBy="contact-methods-heading"
+            >
+              <ul className={styles.subpageCardList}>
                 {profile.contacts.map((contact) => (
-                  <li key={contact.id} className="rounded border border-current/15 p-3">
-                    <span className="font-medium">{contact.label}</span> ({contact.methodType}):{" "}
-                    <span className="font-mono">{contact.value}</span>
+                  <li key={contact.id} className={styles.subpageItemCard}>
+                    <div className={styles.subpageItemHead}>
+                      <span className={styles.prose}>{contact.label}</span>
+                      <span className={styles.badge}>{contact.methodType}</span>
+                    </div>
+                    <span className={`${styles.mono} ${styles.muted}`}>{contact.value}</span>
                   </li>
                 ))}
               </ul>
-            </section>
+            </PublicSectionCard>
           ) : null}
 
           {profile.socialLinks.length > 0 ? (
-            <section aria-labelledby="contact-social-heading" className="space-y-2">
-              <h2 id="contact-social-heading" className="type-functional text-base font-semibold">
-                Tautan Sosial
-              </h2>
-              <ul className="flex flex-wrap gap-3 text-sm">
+            <PublicSectionCard
+              index={profile.contacts.length > 0 ? "03" : "02"}
+              marker="TAUTAN SOSIAL"
+              title="Tautan Sosial"
+              ariaLabelledBy="contact-social-heading"
+            >
+              <ul className={styles.pillRow}>
                 {profile.socialLinks.map((link) => (
                   <li key={link.id}>
                     <a
                       href={link.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-link underline underline-offset-4"
+                      className={styles.textLink}
                     >
                       {link.platform}: {link.label}
                     </a>
                   </li>
                 ))}
               </ul>
-            </section>
+            </PublicSectionCard>
           ) : null}
-        </div>
+        </>
       )}
-      </div>
-    </WorkspaceShell>
+
+      <section id="contact-section" className={styles.section} aria-labelledby="prototype-contact-heading">
+        <div className={styles.container}>
+          <ContactCard />
+        </div>
+      </section>
+    </PublicPageShell>
   );
 }

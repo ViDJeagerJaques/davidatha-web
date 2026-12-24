@@ -14,6 +14,7 @@ import {
 import { CommandPalette } from "./command-palette";
 import { HalftoneCanvas } from "./halftone-canvas";
 import { Navbar, MobileMenuOverlay, useMobileMenu } from "./navbar";
+import { CommandTrigger } from "./command-palette";
 import { StudioControlsProvider } from "./studio-controls";
 import { FINE_POINTER_QUERY, REDUCED_MOTION_QUERY, useMediaQuery } from "./use-media-query";
 import styles from "../prototype.module.css";
@@ -41,11 +42,19 @@ export function useCommandPalette(): CommandPaletteContextValue {
 
 type PrototypeShellProps = {
   className?: string;
+  canvasVariant?: "hero" | "ambient";
+  showTopSearch?: boolean;
   footer: ReactNode;
   children: ReactNode;
 };
 
-export function PrototypeShell({ className = "", footer, children }: PrototypeShellProps) {
+export function PrototypeShell({
+  className = "",
+  canvasVariant = "hero",
+  showTopSearch = false,
+  footer,
+  children,
+}: PrototypeShellProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -91,9 +100,9 @@ export function PrototypeShell({ className = "", footer, children }: PrototypeSh
     <StudioControlsProvider>
       <CommandPaletteContext.Provider value={{ open: paletteOpen, openPalette, triggerRef }}>
         <div ref={rootRef} className={`${styles.scope} ${styles.root} ${className}`}>
-          <HalftoneCanvas />
+          <HalftoneCanvas variant={canvasVariant} />
           <a
-            href="#prototype-main"
+            href="#main-content"
             className={styles.skipLink}
             inert={overlayOpen}
             aria-hidden={overlayOpen || undefined}
@@ -102,12 +111,17 @@ export function PrototypeShell({ className = "", footer, children }: PrototypeSh
           </a>
           <Navbar menu={menu} hidden={paletteOpen} />
           <main
-            id="prototype-main"
+            id="main-content"
             tabIndex={-1}
             className={styles.content}
             inert={overlayOpen}
             aria-hidden={overlayOpen || undefined}
           >
+            {showTopSearch ? (
+              <div className={`${styles.container} ${styles.subpageSearchBar}`} data-hero-search>
+                <CommandTrigger triggerRef={triggerRef} open={paletteOpen} onOpen={openPalette} />
+              </div>
+            ) : null}
             {children}
           </main>
           <div
@@ -119,7 +133,12 @@ export function PrototypeShell({ className = "", footer, children }: PrototypeSh
           </div>
           {enableMotion ? <LazyMotionEnhancements rootRef={rootRef} paused={overlayOpen} /> : null}
           <MobileMenuOverlay menu={menu} />
-          <CommandPalette open={paletteOpen} onClose={closePalette} reducedMotion={reducedMotion} />
+          <CommandPalette
+            open={paletteOpen}
+            onClose={closePalette}
+            reducedMotion={reducedMotion}
+            includeSections={canvasVariant === "hero"}
+          />
         </div>
       </CommandPaletteContext.Provider>
     </StudioControlsProvider>

@@ -1,6 +1,11 @@
-import Link from "next/link";
+import {
+  PublicEmptyCard,
+  PublicPageHeader,
+  PublicPageShell,
+  PublicSectionCard,
+} from "@/app/prototype/_components/public-page-layout";
+import styles from "@/app/prototype/prototype.module.css";
 import { RichTextRenderer } from "@/components/rich-text/RichTextRenderer";
-import { WorkspaceShell } from "@/components/shell/WorkspaceShell";
 import { connectDatabase } from "@/db/connection";
 import { parseStoredRichText } from "@/lib/rich-text";
 import { getPublicNowBundle } from "@/lib/server/profile-service";
@@ -31,42 +36,44 @@ export default async function PublicNowPage({
   }
 
   return (
-    <WorkspaceShell>
-      <div className="mx-auto max-w-3xl space-y-8">
-        <header className="space-y-2 border-b border-current/15 pb-4">
-        <nav aria-label="Navigasi" className="flex flex-wrap gap-4 text-xs">
-          <Link href="/" className="text-link underline underline-offset-4">
-            Beranda
-          </Link>
-          <Link href="/profile" className="text-link underline underline-offset-4">
-            Profil
-          </Link>
-          <Link href="/contact" className="text-link underline underline-offset-4">
-            Kontak
-          </Link>
-        </nav>
-        <h1 className="type-editorial text-4xl">Now</h1>
-      </header>
+    <PublicPageShell>
+      <PublicPageHeader
+        index="01"
+        marker="NOW"
+        title="Now"
+        lead="Catatan aktivitas terbaru yang sedang dikerjakan saat ini."
+        breadcrumbs={[
+          { label: "Beranda", href: "/" },
+          { label: "Profil", href: "/profile" },
+          { label: "Kontak", href: "/contact" },
+        ]}
+      />
 
       {!nowActivity ? (
-        <p className="rounded border border-dashed border-current/25 p-6 text-sm opacity-80">
-          Aktivitas terkini belum dipublikasikan.
-        </p>
+        <PublicEmptyCard
+          index="02"
+          marker="KEADAAN KOSONG"
+          title="Belum ada aktivitas terbaru"
+          message="Aktivitas terkini belum dipublikasikan. Halaman ini tetap jujur saat kosong tanpa tanggal atau aktivitas contoh."
+          action={{ label: "Kembali ke beranda", href: "/" }}
+        />
       ) : (
-        <article className="space-y-4">
-          <div className="font-mono text-xs opacity-75">
-            {nowActivity.periodLabel ? <span>Periode: {nowActivity.periodLabel} · </span> : null}
-            <span>Pembaruan terakhir: {nowActivity.updatedAt}</span>
-          </div>
+        <PublicSectionCard
+          index="02"
+          marker="AKTIVITAS TERKINI"
+          title={nowActivity.periodLabel ? `Periode · ${nowActivity.periodLabel}` : "Aktivitas Terkini"}
+        >
+          <p className={`${styles.mono} ${styles.muted}`}>
+            Pembaruan terakhir: {nowActivity.updatedAt}
+          </p>
           {nowActivity.activitySummary ? (
-            <p className="text-base leading-7">{nowActivity.activitySummary}</p>
+            <p className={styles.prose}>{nowActivity.activitySummary}</p>
           ) : null}
           {nowActivity.body ? (
             <RichTextRenderer doc={parseStoredRichText(nowActivity.body)} contentId={nowActivity.id} />
           ) : null}
-        </article>
+        </PublicSectionCard>
       )}
-      </div>
-    </WorkspaceShell>
+    </PublicPageShell>
   );
 }

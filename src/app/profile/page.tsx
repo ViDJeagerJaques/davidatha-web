@@ -1,6 +1,11 @@
-import Link from "next/link";
+import {
+  PublicEmptyCard,
+  PublicPageHeader,
+  PublicPageShell,
+  PublicSectionCard,
+} from "@/app/prototype/_components/public-page-layout";
+import styles from "@/app/prototype/prototype.module.css";
 import { RichTextRenderer } from "@/components/rich-text/RichTextRenderer";
-import { WorkspaceShell } from "@/components/shell/WorkspaceShell";
 import { connectDatabase } from "@/db/connection";
 import { parseStoredRichText } from "@/lib/rich-text";
 import { getPublicProfileBundle } from "@/lib/server/profile-service";
@@ -31,104 +36,116 @@ export default async function PublicProfilePage({
   }
 
   return (
-    <WorkspaceShell socialLinks={profile?.socialLinks}>
-      <div className="mx-auto max-w-3xl space-y-8">
-        <header className="space-y-2 border-b border-current/15 pb-4">
-        <nav aria-label="Navigasi" className="flex flex-wrap gap-4 text-xs">
-          <Link href="/" className="text-link underline underline-offset-4">
-            Beranda
-          </Link>
-          <Link href="/now" className="text-link underline underline-offset-4">
-            Now
-          </Link>
-          <Link href="/contact" className="text-link underline underline-offset-4">
-            Kontak
-          </Link>
-        </nav>
-        <h1 className="type-editorial text-4xl">Profil</h1>
-      </header>
+    <PublicPageShell>
+      <PublicPageHeader
+        index="01"
+        marker="PROFILE"
+        title="Profil"
+        lead="Ringkasan profil solo developer, latar belakang, tautan sosial, dan sertifikat yang dipublikasikan."
+        breadcrumbs={[
+          { label: "Beranda", href: "/" },
+          { label: "Now", href: "/now" },
+          { label: "Kontak", href: "/contact" },
+        ]}
+      />
 
       {!profile ? (
-        <p className="rounded border border-dashed border-current/25 p-6 text-sm opacity-80">
-          Profil belum dipublikasikan atau tidak tersedia untuk konteks ini.
-        </p>
+        <PublicEmptyCard
+          index="02"
+          marker="KEADAAN KOSONG"
+          title="Profil belum dipublikasikan"
+          message="Profil belum dipublikasikan atau tidak tersedia untuk konteks ini."
+          action={{ label: "Kembali ke beranda", href: "/" }}
+        />
       ) : (
-        <article className="space-y-8">
-          <section className="flex flex-wrap items-start gap-6">
-            {profile.photoUrl ? (
-              /* eslint-disable-next-line @next/next/no-img-element */
-              <img
-                src={profile.photoUrl}
-                alt={profile.headline ?? "Foto profil"}
-                className="h-28 w-28 rounded border border-current/20 object-cover"
-              />
-            ) : null}
-            <div className="min-w-0 flex-1 space-y-2">
-              {profile.headline ? <h2 className="type-functional text-xl font-semibold">{profile.headline}</h2> : null}
-              {profile.bio ? <p className="text-sm leading-7 opacity-90">{profile.bio}</p> : null}
-              {profile.cvUrl ? (
-                <p id="cv">
-                  <a
-                    href={profile.cvUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-link inline-block text-sm font-medium underline underline-offset-4"
-                  >
-                    Unduh / Buka CV
-                  </a>
-                </p>
+        <>
+          <PublicSectionCard
+            index="02"
+            marker="RINGKASAN PROFIL"
+            title={profile.headline ?? "Tentang David"}
+          >
+            <div className="flex flex-wrap items-start gap-6">
+              {profile.photoUrl ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={profile.photoUrl}
+                  alt={profile.headline ?? "Foto profil"}
+                  className="h-28 w-28 rounded-xl border border-current/20 object-cover"
+                />
               ) : null}
+              <div className="min-w-0 flex-1 space-y-3">
+                {profile.bio ? (
+                  <p className={`${styles.prose} ${styles.muted}`}>{profile.bio}</p>
+                ) : null}
+                {profile.cvUrl ? (
+                  <p id="cv">
+                    <a
+                      href={profile.cvUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={styles.textLink}
+                    >
+                      Unduh / Buka CV
+                    </a>
+                  </p>
+                ) : null}
+              </div>
             </div>
-          </section>
-
-          {profile.body ? (
-            <section aria-label="Biografi">
-              <RichTextRenderer doc={parseStoredRichText(profile.body)} contentId={profile.id} />
-            </section>
-          ) : null}
+            {profile.body ? (
+              <section aria-label="Biografi">
+                <RichTextRenderer doc={parseStoredRichText(profile.body)} contentId={profile.id} />
+              </section>
+            ) : null}
+          </PublicSectionCard>
 
           {profile.socialLinks.length > 0 ? (
-            <section id="social" aria-labelledby="profile-social-heading" className="space-y-2">
-              <h2 id="profile-social-heading" className="type-functional text-base font-semibold">
-                Tautan Sosial
-              </h2>
-              <ul className="flex flex-wrap gap-3 text-sm">
+            <PublicSectionCard
+              id="social"
+              index="03"
+              marker="TAUTAN SOSIAL"
+              title="Tautan Sosial"
+              ariaLabelledBy="profile-social-heading"
+            >
+              <ul className={styles.pillRow}>
                 {profile.socialLinks.map((link) => (
                   <li key={link.id}>
                     <a
                       href={link.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-link underline underline-offset-4"
+                      className={styles.textLink}
                     >
                       {link.platform}: {link.label}
                     </a>
                   </li>
                 ))}
               </ul>
-            </section>
+            </PublicSectionCard>
           ) : null}
 
           {profile.certificates.length > 0 ? (
-            <section id="certificates" aria-labelledby="profile-cert-heading" className="space-y-3">
-              <h2 id="profile-cert-heading" className="type-functional text-base font-semibold">
-                Sertifikat
-              </h2>
-              <ul className="space-y-2">
+            <PublicSectionCard
+              id="certificates"
+              index={profile.socialLinks.length > 0 ? "04" : "03"}
+              marker="SERTIFIKAT"
+              title="Sertifikat"
+              ariaLabelledBy="profile-cert-heading"
+            >
+              <ul className={styles.subpageCardList}>
                 {profile.certificates.map((cert) => (
-                  <li key={cert.id} className="rounded border border-current/15 p-3 text-sm">
-                    <p className="font-medium">{cert.title}</p>
-                    <p className="text-xs opacity-80">
+                  <li key={cert.id} className={styles.subpageItemCard}>
+                    <p className={styles.prose}>{cert.title}</p>
+                    <p className={`${styles.mono} ${styles.muted}`}>
                       {cert.issuer}
                       {cert.issuedDate ? ` · ${cert.issuedDate}` : ""}
                     </p>
-                    <div className="mt-1 flex flex-wrap gap-3 text-xs">
+                    <div className="flex flex-wrap gap-4 text-sm">
                       {cert.credentialUrl ? (
                         <a
                           href={cert.credentialUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="text-link underline underline-offset-4"
+                          className={styles.textLink}
                         >
                           Verifikasi Kredensial
                         </a>
@@ -138,7 +155,7 @@ export default async function PublicProfilePage({
                           href={cert.evidenceUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="text-link underline underline-offset-4"
+                          className={styles.textLink}
                         >
                           Lihat Bukti
                         </a>
@@ -147,11 +164,10 @@ export default async function PublicProfilePage({
                   </li>
                 ))}
               </ul>
-            </section>
+            </PublicSectionCard>
           ) : null}
-        </article>
+        </>
       )}
-      </div>
-    </WorkspaceShell>
+    </PublicPageShell>
   );
 }

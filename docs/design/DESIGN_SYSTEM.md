@@ -6,7 +6,7 @@
 | Domain proyek | davidatha.my.id |
 | Phase | 06 — UI/UX Design |
 | Batch | 03 — Final Design Review & Baseline Reconciliation |
-| Version | v0.2.0 |
+| Version | v0.2.2 |
 | Status | Approved Design Baseline |
 | Owner | Project Owner |
 | Design Concept | Cobalt Editorial |
@@ -445,10 +445,11 @@ Ukuran ditulis sebagai ukuran / line-height / bobot / tracking. H1 menggunakan S
 
 ### Panduan Background, Hero, dan Interaksi Halaman Publik (Batch 10)
 
-- **Background bersama semua halaman publik:** Diamond grid 45 derajat (step 56px desktop, 44px mobile, garis 1px, intersection nodes radius 1.15px) dan ambient dust particles (75 desktop, 60 mobile) memakai komponen bersama `AmbientBackgroundCanvas` (`HalftoneCanvas` varian `"ambient"`).
+- **Cakupan halaman publik:** Seluruh halaman publik (`/`, `/now`, `/profile`, `/contact`, `/portfolio/projects`, `/portfolio/projects/[slug]`, `/portfolio/github`, serta sandbox `/prototype`) mengikuti dokumen desain ini melalui `PrototypeShell` / `PublicPageShell`. Navbar atas tujuh grup (`Home`, `Profile`, `Portfolio`, `Campus`, `Personal`, `Website`, `Guestbook`) dan pencarian `Ctrl+K` menggantikan sidebar lama `WorkspaceShell` pada halaman publik.
+- **Background bersama semua halaman publik:** Diamond grid 45 derajat (step 56px desktop, 44px mobile, garis 1px, intersection nodes radius 1.15px) dan ambient dust particles (75 desktop, 60 mobile) memakai komponen bersama `HalftoneCanvas` (varian `"ambient"` pada subhalaman, dan varian `"hero"` pada `/` serta `/prototype`).
 - **Lapisan khusus hero homepage:** Radial glow, 3D diagonal halftone wave, dan halftone portrait (`Bust`, `DA`, `Emblem` atau foto pemilik saat tersedia) hanya dirender di hero homepage (`/`, dan sandbox `/prototype`), tidak dipasang di halaman publik lainnya.
 - **Palet dan tipografi:** Tetap memakai token `--pde-*` pada `src/app/theme.css` untuk light dan dark mode. Font tetap `Bricolage Grotesque` (display), `Plus Jakarta Sans` (body dan UI), dan `IBM Plex Mono` (label kecil).
-- **Struktur Home:** Hero dengan pencarian `Ctrl+K`, diikuti section bernomor `01 Latest Activity`, `02 About Me`, `03 Proyek Pilihan`, dan `04 Contact` dalam kartu frosted glass.
+- **Struktur Home & subhalaman:** Home memakai hero `Ctrl+K` diikuti section bernomor `01 Latest Activity`, `02 About Me`, `03 Proyek Pilihan`, dan `04 Contact` dalam kartu frosted glass. Subhalaman publik memakai header bernomor, kartu frosted glass, dan keadaan kosong jujur saat data CMS belum tersedia.
 - **Gerakan dan pointer:** Scroll reveal memakai GSAP ScrollTrigger (`opacity: 0 -> 1`, `translateY: 48 -> 0`, `scale: 0.98 -> 1`, durasi `0.9s`, stagger `0.08s`), nonaktif saat `prefers-reduced-motion`. Cursor jejak titik halftone hanya aktif pada perangkat pointer halus tanpa cincin atau label teks.
 - **Studio Controls:** Tersembunyi dari pengunjung umum; hanya dapat dibuka di pengembangan lokal melalui parameter `?studio=1`.
 
@@ -460,3 +461,4 @@ Ukuran ditulis sebagai ukuran / line-height / bobot / tracking. H1 menggunakan S
 | v0.1.1 | 6 Desember 2026 | Draft — Pending Design Review | DS-REV-01–06 dan rujukan spesifikasi UI/UX Batch 02. |
 | v0.2.0 | 6 Desember 2026 | Approved Design Baseline | FDA-01–13, token tetap, kontras dihitung ulang, serta scope P0/P2 dan gate rilis diselaraskan. |
 | v0.2.1 | 24 Desember 2026 | Applied on Home & Public Shell | Menambahkan panduan background diamond grid & dust bersama semua page, hero-only glow/wave/portrait, scroll reveal, cursor jejak titik, struktur Home `01`–`04`, dan Studio Controls tersembunyi. |
+| v0.2.2 | 24 Desember 2026 | Applied to All Public Pages | Menyelaraskan seluruh halaman publik (`/now`, `/profile`, `/contact`, `/portfolio/projects`, `/portfolio/projects/[slug]`, `/portfolio/github`) ke design system ini; navbar atas tujuh grup + `Ctrl+K` menggantikan sidebar lama `WorkspaceShell` di halaman publik. |

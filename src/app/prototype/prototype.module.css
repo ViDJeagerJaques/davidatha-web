@@ -869,6 +869,79 @@
   color: var(--pde-text-muted);
 }
 
+.subpageSearchBar {
+  display: flex;
+  justify-content: center;
+  padding-top: clamp(5.75rem, 11vh, 7rem);
+  padding-bottom: 0.75rem;
+}
+
+.subpageHeaderSection {
+  padding-block: clamp(1rem, 3vw, 2rem) clamp(1.25rem, 3vw, 2.25rem);
+}
+
+.subpageHeaderBody {
+  display: grid;
+  gap: 0.875rem;
+}
+
+.subpageNav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+}
+
+.subpageTitle {
+  margin: 0;
+  font-size: clamp(2rem, 4.5vw, 3.35rem);
+  line-height: 1.04;
+}
+
+.subpageLead {
+  margin: 0;
+  max-width: 60ch;
+}
+
+.subpageBody {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.subpageCardList {
+  display: grid;
+  gap: 1rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.subpageItemCard {
+  display: grid;
+  gap: 0.625rem;
+  padding: 1.125rem 1.25rem;
+  border: 1px solid var(--pde-border-subtle);
+  border-radius: 0.875rem;
+  background: color-mix(in srgb, var(--pde-surface) 64%, transparent);
+}
+
+.subpageItemHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.subpageMedia {
+  width: auto;
+  max-width: 100%;
+  max-height: 20rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--pde-border-subtle);
+  object-fit: cover;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .scope,
   .scope *,
