@@ -1,6 +1,6 @@
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
-    const { validateEnvironment } = await import("./lib/server/environment");
-    validateEnvironment(process.env.APP_ENV, process.env.VERCEL_ENV);
+    const { validateRuntimeEnvironment } = await import("./lib/server/environment");
+    validateRuntimeEnvironment(process.env.APP_ENV, process.env.VERCEL_ENV);
   }
 }

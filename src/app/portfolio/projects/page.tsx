@@ -1,5 +1,11 @@
 import Link from "next/link";
-import { WorkspaceShell } from "@/components/shell/WorkspaceShell";
+import {
+  PublicEmptyCard,
+  PublicPageHeader,
+  PublicPageShell,
+  PublicSectionCard,
+} from "@/app/prototype/_components/public-page-layout";
+import styles from "@/app/prototype/prototype.module.css";
 import { connectDatabase } from "@/db/connection";
 import { listPublicProjects } from "@/lib/server/project-service";
 
@@ -19,83 +25,83 @@ export default async function PublicProjectsPage() {
   }
 
   return (
-    <WorkspaceShell>
-      <div className="mx-auto max-w-4xl space-y-8">
-        <header className="space-y-2 border-b border-current/15 pb-4">
-        <nav aria-label="Navigasi" className="flex flex-wrap gap-4 text-xs">
-          <Link href="/" className="text-link underline underline-offset-4">
-            Beranda
-          </Link>
-          <Link href="/profile" className="text-link underline underline-offset-4">
-            Profil
-          </Link>
-          <Link href="/portfolio/github" className="text-link underline underline-offset-4">
-            GitHub Activity
-          </Link>
-        </nav>
-        <h1 className="type-editorial text-4xl">Proyek</h1>
-      </header>
+    <PublicPageShell>
+      <PublicPageHeader
+        index="01"
+        marker="PORTFOLIO"
+        title="Proyek"
+        lead="Daftar karya dan sistem yang dipublikasikan secara resmi dari CMS."
+        breadcrumbs={[{ label: "Beranda", href: "/" }]}
+        relatedLinks={[
+          { label: "Profil", href: "/profile" },
+          { label: "GitHub Activity", href: "/portfolio/github" },
+        ]}
+      />
 
       {!result.enabled ? (
-        <p className="rounded border border-dashed border-current/25 p-6 text-sm opacity-80">
-          Halaman proyek publik saat ini dinonaktifkan oleh pemilik.
-        </p>
+        <PublicEmptyCard
+          index="02"
+          marker="STATUS"
+          title="Halaman proyek dinonaktifkan"
+          message="Halaman proyek publik saat ini dinonaktifkan oleh pemilik."
+          action={{ label: "Kembali ke beranda", href: "/" }}
+        />
       ) : result.items.length === 0 ? (
-        <p className="rounded border border-dashed border-current/25 p-6 text-sm opacity-80">
-          Belum ada proyek publik yang dipublikasikan.
-        </p>
+        <PublicEmptyCard
+          index="02"
+          marker="KEADAAN KOSONG"
+          title="Belum ada proyek publik"
+          message="Belum ada proyek publik yang dipublikasikan."
+          action={{ label: "Kembali ke beranda", href: "/" }}
+        />
       ) : (
-        <ul className="space-y-6">
-          {result.items.map((project) => (
-            <li key={project.slug} className="rounded border border-current/20 p-5">
-              <article className="space-y-3">
-                {project.coverMediaUrl ? (
-                  /* eslint-disable-next-line @next/next/no-img-element */
-                  <img
-                    src={project.coverMediaUrl}
-                    alt={project.title}
-                    className="max-h-64 w-auto max-w-full rounded object-cover"
-                  />
-                ) : null}
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h2 className="type-editorial text-2xl">
-                    <Link
-                      href={`/portfolio/projects/${project.slug}`}
-                      className="text-link underline underline-offset-4"
-                    >
-                      {project.title}
-                    </Link>
-                  </h2>
-                  {project.domainStatus ? (
-                    <span className="rounded border border-current/20 px-2 py-0.5 text-xs">
-                      {project.domainStatus}
-                    </span>
+        <PublicSectionCard index="02" marker="DAFTAR PROYEK" title="Proyek Publik">
+          <ul className={styles.subpageCardList}>
+            {result.items.map((project) => (
+              <li key={project.slug} className={styles.subpageItemCard}>
+                <article className="space-y-3">
+                  {project.coverMediaUrl ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={project.coverMediaUrl}
+                      alt={project.title}
+                      className={styles.subpageMedia}
+                    />
                   ) : null}
-                </div>
-                <p className="text-sm">{project.summary}</p>
-                <p className="text-sm opacity-90">
-                  <strong>Kontribusi pribadi:</strong> {project.contribution}
-                </p>
-                {project.aiAssistance ? (
-                  <p className="text-xs opacity-80">
-                    <strong>Bantuan AI:</strong> {project.aiAssistance}
+                  <div className={styles.subpageItemHead}>
+                    <h3 className={`${styles.display} text-2xl`}>
+                      <Link href={`/portfolio/projects/${project.slug}`} className={styles.textLink}>
+                        {project.title}
+                      </Link>
+                    </h3>
+                    {project.domainStatus ? (
+                      <span className={styles.badge}>{project.domainStatus}</span>
+                    ) : null}
+                  </div>
+                  <p className={styles.prose}>{project.summary}</p>
+                  <p className={`${styles.prose} ${styles.muted}`}>
+                    <strong>Kontribusi pribadi:</strong> {project.contribution}
                   </p>
-                ) : null}
-                {project.technologies.length > 0 ? (
-                  <ul className="flex flex-wrap gap-2 text-xs">
-                    {project.technologies.map((tech) => (
-                      <li key={tech} className="rounded border border-current/20 px-2 py-0.5">
-                        {tech}
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-              </article>
-            </li>
-          ))}
-        </ul>
+                  {project.aiAssistance ? (
+                    <p className={`${styles.mono} ${styles.muted}`}>
+                      Bantuan AI: {project.aiAssistance}
+                    </p>
+                  ) : null}
+                  {project.technologies.length > 0 ? (
+                    <ul className={styles.pillRow}>
+                      {project.technologies.map((tech) => (
+                        <li key={tech} className={styles.pill}>
+                          {tech}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </article>
+              </li>
+            ))}
+          </ul>
+        </PublicSectionCard>
       )}
-      </div>
-    </WorkspaceShell>
+    </PublicPageShell>
   );
 }

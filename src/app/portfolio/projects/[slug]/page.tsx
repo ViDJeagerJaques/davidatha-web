@@ -1,7 +1,11 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
+import {
+  PublicPageHeader,
+  PublicPageShell,
+  PublicSectionCard,
+} from "@/app/prototype/_components/public-page-layout";
+import styles from "@/app/prototype/prototype.module.css";
 import { RichTextRenderer } from "@/components/rich-text/RichTextRenderer";
-import { WorkspaceShell } from "@/components/shell/WorkspaceShell";
 import { connectDatabase } from "@/db/connection";
 import { parseStoredRichText } from "@/lib/rich-text";
 import { getPublicProjectBySlug } from "@/lib/server/project-service";
@@ -41,142 +45,141 @@ export default async function PublicProjectDetailPage({
   }
 
   const parsedDoc = parseStoredRichText(project.body);
+  let sectionIndex = 3;
+  const nextIndex = () => String(sectionIndex++).padStart(2, "0");
+  const hasCaseStudy = Boolean(
+    project.background || project.objective || project.method || project.documentation,
+  );
+  const caseStudyIndex = hasCaseStudy ? nextIndex() : null;
+  const notesIndex = parsedDoc ? nextIndex() : null;
+  const techIndex = project.technologies.length > 0 ? nextIndex() : null;
+  const linksIndex =
+    project.demoUrl || project.downloadUrl || project.repositoryReferences.length > 0
+      ? nextIndex()
+      : null;
+  const metaParts = [
+    project.domainStatus,
+    project.startedOn ? `Mulai ${project.startedOn}` : null,
+    project.completedOn ? `Selesai ${project.completedOn}` : null,
+  ].filter(Boolean);
 
   return (
-    <WorkspaceShell>
-      <div className="mx-auto max-w-3xl space-y-8">
-        <header className="space-y-2 border-b border-current/15 pb-4">
-        <nav aria-label="Navigasi" className="flex flex-wrap gap-4 text-xs">
-          <Link href="/" className="text-link underline underline-offset-4">
-            Beranda
-          </Link>
-          <Link href="/portfolio/projects" className="text-link underline underline-offset-4">
-            Proyek
-          </Link>
-          <Link href="/portfolio/github" className="text-link underline underline-offset-4">
-            GitHub Activity
-          </Link>
-        </nav>
-        <h1 className="type-editorial text-4xl">{project.title}</h1>
-        {project.domainStatus || project.startedOn || project.completedOn ? (
-          <p className="text-xs opacity-75">
-            {[
-              project.domainStatus,
-              project.startedOn ? `Mulai ${project.startedOn}` : null,
-              project.completedOn ? `Selesai ${project.completedOn}` : null,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </p>
-        ) : null}
-      </header>
+    <PublicPageShell>
+      <PublicPageHeader
+        index="01"
+        marker="CASE STUDY"
+        title={project.title}
+        meta={metaParts.length > 0 ? metaParts.join(" · ") : undefined}
+        breadcrumbs={[
+          { label: "Beranda", href: "/" },
+          { label: "Proyek", href: "/portfolio/projects" },
+        ]}
+        relatedLinks={[{ label: "GitHub Activity", href: "/portfolio/github" }]}
+      />
 
-      <article className="space-y-6">
+      <PublicSectionCard index="02" marker="RINGKASAN" title="Ringkasan & Kontribusi">
         {project.coverMediaUrl ? (
           /* eslint-disable-next-line @next/next/no-img-element */
           <img
             src={project.coverMediaUrl}
             alt={project.title}
-            className="max-h-96 w-auto max-w-full rounded object-contain"
+            className={styles.subpageMedia}
           />
         ) : null}
 
-        <section className="space-y-2">
-          <h2 className="type-functional text-base font-semibold">Ringkasan</h2>
-          <p className="text-sm leading-relaxed">{project.summary}</p>
-        </section>
+        <div className="space-y-2">
+          <h3 className={`${styles.mono} ${styles.muted}`}>Ringkasan</h3>
+          <p className={styles.prose}>{project.summary}</p>
+        </div>
 
-        <section className="space-y-2">
-          <h2 className="type-functional text-base font-semibold">Kontribusi Pribadi</h2>
-          <p className="text-sm leading-relaxed">{project.contribution}</p>
+        <div className="space-y-2">
+          <h3 className={`${styles.mono} ${styles.muted}`}>Kontribusi Pribadi</h3>
+          <p className={styles.prose}>{project.contribution}</p>
           {project.team ? (
-            <p className="text-sm leading-relaxed">
+            <p className={`${styles.prose} ${styles.muted}`}>
               <strong>Peran Tim:</strong> {project.team}
             </p>
           ) : null}
           {project.aiAssistance ? (
-            <p className="text-sm leading-relaxed">
+            <p className={`${styles.prose} ${styles.muted}`}>
               <strong>Bantuan AI:</strong> {project.aiAssistance}
             </p>
           ) : null}
-        </section>
+        </div>
+      </PublicSectionCard>
 
-        {project.background || project.objective || project.method || project.documentation ? (
-          <section className="space-y-3">
-            <h2 className="type-functional text-base font-semibold">Detail Studi Kasus</h2>
-            {project.background ? (
-              <p className="text-sm"><strong>Latar Belakang:</strong> {project.background}</p>
-            ) : null}
-            {project.objective ? (
-              <p className="text-sm"><strong>Tujuan:</strong> {project.objective}</p>
-            ) : null}
-            {project.method ? (
-              <p className="text-sm"><strong>Metode:</strong> {project.method}</p>
-            ) : null}
-            {project.documentation ? (
-              <p className="text-sm"><strong>Dokumentasi:</strong> {project.documentation}</p>
-            ) : null}
-          </section>
-        ) : null}
+      {caseStudyIndex ? (
+        <PublicSectionCard index={caseStudyIndex} marker="STUDI KASUS" title="Detail Studi Kasus">
+          {project.background ? (
+            <p className={styles.prose}><strong>Latar Belakang:</strong> {project.background}</p>
+          ) : null}
+          {project.objective ? (
+            <p className={styles.prose}><strong>Tujuan:</strong> {project.objective}</p>
+          ) : null}
+          {project.method ? (
+            <p className={styles.prose}><strong>Metode:</strong> {project.method}</p>
+          ) : null}
+          {project.documentation ? (
+            <p className={styles.prose}><strong>Dokumentasi:</strong> {project.documentation}</p>
+          ) : null}
+        </PublicSectionCard>
+      ) : null}
 
-        {parsedDoc ? (
-          <section className="space-y-2">
-            <h2 className="type-functional text-base font-semibold">Catatan Proyek</h2>
-            <RichTextRenderer
-              doc={parsedDoc}
-              contentId={project.id}
-              previewMode={false}
-              mediaMimeById={project.mediaMimeById}
-            />
-          </section>
-        ) : null}
+      {notesIndex && parsedDoc ? (
+        <PublicSectionCard index={notesIndex} marker="CATATAN PROYEK" title="Catatan Proyek">
+          <RichTextRenderer
+            doc={parsedDoc}
+            contentId={project.id}
+            previewMode={false}
+            mediaMimeById={project.mediaMimeById}
+          />
+        </PublicSectionCard>
+      ) : null}
 
-        {project.technologies.length > 0 ? (
-          <section className="space-y-2">
-            <h2 className="type-functional text-base font-semibold">Teknologi</h2>
-            <ul className="flex flex-wrap gap-2 text-xs">
-              {project.technologies.map((tech) => (
-                <li key={tech} className="rounded border border-current/20 px-2.5 py-1">
-                  {tech}
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
+      {techIndex ? (
+        <PublicSectionCard index={techIndex} marker="TEKNOLOGI" title="Teknologi">
+          <ul className={styles.pillRow}>
+            {project.technologies.map((tech) => (
+              <li key={tech} className={styles.pill}>
+                {tech}
+              </li>
+            ))}
+          </ul>
+        </PublicSectionCard>
+      ) : null}
 
-        {project.demoUrl || project.downloadUrl || project.repositoryReferences.length > 0 ? (
-          <section className="space-y-2">
-            <h2 className="type-functional text-base font-semibold">Tautan Tersedia</h2>
-            <ul className="space-y-2 text-sm">
-              {project.demoUrl ? (
-                <li>
-                  <a href={project.demoUrl} target="_blank" rel="noopener noreferrer" className="text-link underline underline-offset-4">
-                    Demo Proyek
-                  </a>
-                </li>
-              ) : null}
-              {project.downloadUrl ? (
-                <li>
-                  <a href={project.downloadUrl} target="_blank" rel="noopener noreferrer" className="text-link underline underline-offset-4">
-                    Unduhan Proyek
-                  </a>
-                </li>
-              ) : null}
-              {project.repositoryReferences.map((repo) => (
-                <li key={repo.url}>
-                  <a href={repo.url} target="_blank" rel="noopener noreferrer" className="text-link underline underline-offset-4">
+      {linksIndex ? (
+        <PublicSectionCard index={linksIndex} marker="TAUTAN TERSEDIA" title="Tautan Tersedia">
+          <ul className={styles.subpageCardList}>
+            {project.demoUrl ? (
+              <li className={styles.subpageItemCard}>
+                <a href={project.demoUrl} target="_blank" rel="noopener noreferrer" className={styles.textLink}>
+                  Demo Proyek
+                </a>
+              </li>
+            ) : null}
+            {project.downloadUrl ? (
+              <li className={styles.subpageItemCard}>
+                <a href={project.downloadUrl} target="_blank" rel="noopener noreferrer" className={styles.textLink}>
+                  Unduhan Proyek
+                </a>
+              </li>
+            ) : null}
+            {project.repositoryReferences.map((repo) => (
+              <li key={repo.url} className={styles.subpageItemCard}>
+                <div className={styles.subpageItemHead}>
+                  <a href={repo.url} target="_blank" rel="noopener noreferrer" className={styles.textLink}>
                     {repo.label || repo.url}
-                  </a>{" "}
-                  <span className="text-xs opacity-75">
-                    (Sumber: {repo.source === "manual" ? "Manual" : repo.source})
+                  </a>
+                  <span className={styles.badge}>
+                    Sumber: {repo.source === "manual" ? "Manual" : repo.source}
                   </span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
-      </article>
-      </div>
-    </WorkspaceShell>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </PublicSectionCard>
+      ) : null}
+    </PublicPageShell>
   );
 }

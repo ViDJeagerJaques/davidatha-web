@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { AmbientBackgroundCanvas } from "@/app/prototype/_components/halftone-canvas";
 import {
   currentLogoMotion,
   serverLogoMotion,
@@ -194,7 +195,8 @@ export function WorkspaceShellClient({
   }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-canvas text-text">
+    <div className={`relative isolate flex min-h-dvh flex-col text-text${isStaticContext ? " bg-canvas" : ""}`}>
+      {isStaticContext ? null : <AmbientBackgroundCanvas />}
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded focus:bg-raised focus:px-3 focus:py-2 focus:text-sm focus:text-link focus:outline-2 focus:outline-focus"
@@ -202,7 +204,7 @@ export function WorkspaceShellClient({
         Lewati ke konten utama
       </a>
 
-      <header className="border-b border-border-subtle bg-surface">
+      <header className="relative z-10 border-b border-border-subtle bg-surface/85 backdrop-blur-sm">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
             <button
@@ -261,8 +263,8 @@ export function WorkspaceShellClient({
         ) : null}
       </header>
 
-      <div className="mx-auto flex w-full max-w-7xl flex-1">
-        <aside className="hidden w-64 shrink-0 border-r border-border-subtle bg-surface px-4 py-6 lg:block">
+      <div className="relative z-10 mx-auto flex w-full max-w-7xl flex-1">
+        <aside className="hidden w-64 shrink-0 border-r border-border-subtle bg-surface/85 px-4 py-6 backdrop-blur-sm lg:block">
           <nav aria-label="Navigasi utama">
             <NavigationGroups
               pathname={pathname}
@@ -283,7 +285,7 @@ export function WorkspaceShellClient({
         </main>
       </div>
 
-      <footer className="border-t border-border-subtle bg-surface">
+      <footer className="relative z-10 border-t border-border-subtle bg-surface/85 backdrop-blur-sm">
         <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-6 text-xs text-text-muted sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <p>Personal Digital Ecosystem · davidatha.my.id</p>
           {socialLinks.length > 0 ? (
