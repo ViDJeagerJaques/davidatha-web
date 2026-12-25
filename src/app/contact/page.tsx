@@ -37,7 +37,9 @@ export default async function PublicContactPage({
   const hasCmsContacts = Boolean(profile && profile.contacts.length > 0);
   const hasSocialLinks = Boolean(profile && profile.socialLinks.length > 0);
   let nextIndex = 2;
-  const emptyOrContactsIndex = String(nextIndex++).padStart(2, "0");
+  const emptyIndex =
+    !hasCmsContacts && !hasSocialLinks ? String(nextIndex++).padStart(2, "0") : null;
+  const contactsIndex = hasCmsContacts ? String(nextIndex++).padStart(2, "0") : null;
   const socialIndex = hasSocialLinks ? String(nextIndex++).padStart(2, "0") : null;
   const contactCardIndex = String(nextIndex).padStart(2, "0");
 
@@ -56,25 +58,25 @@ export default async function PublicContactPage({
         marker="CONTACT"
         title="Kontak"
         lead="Kanal komunikasi resmi yang diizinkan untuk kolaborasi, pertanyaan teknis, dan pesan."
-        breadcrumbs={[
-          { label: "Beranda", href: "/" },
+        breadcrumbs={[{ label: "Beranda", href: "/" }]}
+        relatedLinks={[
           { label: "Profil", href: "/profile" },
           { label: "Now", href: "/now" },
         ]}
       />
 
-      {!hasCmsContacts && !hasSocialLinks ? (
+      {emptyIndex ? (
         <PublicEmptyCard
-          index={emptyOrContactsIndex}
+          index={emptyIndex}
           marker="KEADAAN KOSONG"
           title="Metode kontak CMS belum tersedia"
-          message="Metode kontak publik dari CMS belum tersedia. Anda tetap dapat menghubungi melalui kanal resmi di bawah."
+          message="Kanal kontak publik belum tersedia."
         />
       ) : (
         <>
-          {hasCmsContacts && profile ? (
+          {contactsIndex && profile ? (
             <PublicSectionCard
-              index={emptyOrContactsIndex}
+              index={contactsIndex}
               marker="METODE KONTAK"
               title="Metode Kontak yang Diizinkan"
               ariaLabelledBy="contact-methods-heading"

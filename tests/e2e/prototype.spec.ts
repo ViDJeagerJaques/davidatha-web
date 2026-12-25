@@ -71,7 +71,7 @@ test.describe("Batch 10 homepage prototype at /prototype", () => {
 
     await expect(label).toHaveText("Hi, this is me");
     await expect(heading).toHaveText("David Atha");
-    await expect(question).toHaveAttribute("aria-label", "What do you want to know?");
+    await expect(question).toContainText("What do you want to know?");
     await expect(portrait).toBeVisible();
 
     expect(bannerBox).not.toBeNull();
@@ -500,7 +500,7 @@ test.describe("Homepage at / (Batch 10 applied)", () => {
 
     await expect(page.locator("[data-hero-label]")).toHaveText("Hi, this is me");
     await expect(page.getByRole("heading", { level: 1, name: "David Atha" })).toBeVisible();
-    await expect(page.locator("[data-hero-question]")).toHaveAttribute("aria-label", "What do you want to know?");
+    await expect(page.locator("[data-hero-question]")).toContainText("What do you want to know?");
     await expect(page.getByRole("link", { name: /Lihat proyek/i })).toHaveAttribute("href", "/portfolio/projects");
     await expect(page.getByRole("link", { name: /Tentang David/i })).toHaveAttribute("href", "/profile");
 
@@ -601,6 +601,7 @@ test.describe("Homepage at / (Batch 10 applied)", () => {
     await expect(page.locator("#contact-section").getByRole("link", { name: "Kirim pesan" })).toHaveCount(0);
     await expect(page.locator("#contact-section").getByText("Guestbook")).toBeVisible();
 
+    await expect(page.getByRole("navigation", { name: "Breadcrumb" }).locator('[aria-current="page"]')).toHaveText("Kontak");
     const contactIndices = await page
       .locator("[data-card-reveal] > div:first-child > span:first-child")
       .allInnerTexts();

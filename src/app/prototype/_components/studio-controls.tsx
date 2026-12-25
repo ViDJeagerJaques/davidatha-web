@@ -268,6 +268,7 @@ export function StudioControlsTrigger({ buttonClassName }: { buttonClassName: st
               ref={fileInputRef}
               type="file"
               accept="image/*"
+              tabIndex={-1}
               className={styles.fileInput}
               aria-label="Upload Foto Kamu"
               onChange={onFileChange}

@@ -32,6 +32,7 @@ export function PublicPageHeader({
   lead,
   meta,
   breadcrumbs,
+  relatedLinks,
 }: {
   index: string;
   marker: string;
@@ -39,6 +40,7 @@ export function PublicPageHeader({
   lead?: string;
   meta?: string;
   breadcrumbs?: readonly { label: string; href: string }[];
+  relatedLinks?: readonly { label: string; href: string }[];
 }) {
   return (
     <section className={styles.subpageHeaderSection}>
@@ -51,12 +53,24 @@ export function PublicPageHeader({
           </div>
           <div className={styles.subpageHeaderBody}>
             {breadcrumbs && breadcrumbs.length > 0 ? (
-              <nav aria-label="Navigasi" className={styles.subpageNav}>
-                {breadcrumbs.map((item) => (
-                  <Link key={item.href} href={item.href} className={styles.textLink}>
-                    {item.label}
-                  </Link>
-                ))}
+              <nav aria-label="Breadcrumb" className={styles.subpageNav}>
+                <ol className="flex flex-wrap items-center gap-2 text-sm">
+                  {breadcrumbs.map((item) => (
+                    <li key={item.href} className="inline-flex items-center gap-2">
+                      <Link href={item.href} className={styles.textLink}>
+                        {item.label}
+                      </Link>
+                      <span aria-hidden="true" className={styles.muted}>
+                        /
+                      </span>
+                    </li>
+                  ))}
+                  <li>
+                    <span aria-current="page" className={styles.muted}>
+                      {title}
+                    </span>
+                  </li>
+                </ol>
               </nav>
             ) : null}
             <h1 className={`${styles.display} ${styles.subpageTitle}`} data-section-parallax>
@@ -64,6 +78,15 @@ export function PublicPageHeader({
             </h1>
             {meta ? <p className={`${styles.mono} ${styles.muted}`}>{meta}</p> : null}
             {lead ? <p className={`${styles.prose} ${styles.muted} ${styles.subpageLead}`}>{lead}</p> : null}
+            {relatedLinks && relatedLinks.length > 0 ? (
+              <nav aria-label="Tautan terkait" className={styles.subpageNav}>
+                {relatedLinks.map((item) => (
+                  <Link key={item.href} href={item.href} className={styles.textLink}>
+                    {item.label}
+                  </Link>
+                ))}
+              </nav>
+            ) : null}
           </div>
         </div>
       </div>

@@ -31,8 +31,8 @@ export default async function PublicGithubActivityPage() {
         marker="GITHUB ACTIVITY"
         title="GitHub Activity"
         lead="Referensi repositori manual untuk proyek yang dipublikasikan (P0 tanpa sinkronisasi API eksternal)."
-        breadcrumbs={[
-          { label: "Beranda", href: "/" },
+        breadcrumbs={[{ label: "Beranda", href: "/" }]}
+        relatedLinks={[
           { label: "Proyek", href: "/portfolio/projects" },
           { label: "Profil", href: "/profile" },
         ]}

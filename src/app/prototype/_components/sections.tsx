@@ -85,40 +85,70 @@ export function AboutMe({
                     ? "Contoh teks: David Atha adalah pengembang solo yang berfokus pada sistem informasi dan antarmuka web."
                     : "Ringkasan profil belum dipublikasikan di CMS. Periksa kembali setelah profil dipublikasikan.")}
               </p>
-              <div className={styles.pillRow} aria-label="Teknologi utama">
-                {["Next.js", "TypeScript", "Tailwind CSS", "PostgreSQL", "HTML5 Canvas"].map(
-                  (tech) => (
-                    <span key={tech} className={styles.pill}>
-                      {tech}
-                    </span>
-                  ),
-                )}
-              </div>
+              {isSandbox ? (
+                <div className={styles.pillRow} aria-label="Teknologi utama">
+                  {["Next.js", "TypeScript", "Tailwind CSS", "PostgreSQL", "HTML5 Canvas"].map(
+                    (tech) => (
+                      <span key={tech} className={styles.pill}>
+                        {tech}
+                      </span>
+                    ),
+                  )}
+                </div>
+              ) : null}
               <Link href="/profile" className={styles.textLink}>
                 Buka profil
                 <ArrowRight aria-hidden="true" />
               </Link>
             </div>
 
-            <aside className={styles.factsBox} aria-label="Ringkasan singkat">
-              <div className={styles.factsHeader}>
-                <span>Quick Facts</span>
-              </div>
-              <dl className={styles.factsList}>
-                <div className={styles.factRow}>
-                  <dt className={styles.factLabel}>Fokus</dt>
-                  <dd className={styles.factValue}>Sistem Informasi &amp; Antarmuka Web</dd>
+            {isSandbox ? (
+              <aside className={styles.factsBox} aria-label="Ringkasan singkat">
+                <div className={styles.factsHeader}>
+                  <span>Quick Facts</span>
                 </div>
-                <div className={styles.factRow}>
-                  <dt className={styles.factLabel}>Model</dt>
-                  <dd className={styles.factValue}>Solo Developer · Modular Monolith</dd>
+                <dl className={styles.factsList}>
+                  <div className={styles.factRow}>
+                    <dt className={styles.factLabel}>Fokus</dt>
+                    <dd className={styles.factValue}>Sistem Informasi &amp; Antarmuka Web</dd>
+                  </div>
+                  <div className={styles.factRow}>
+                    <dt className={styles.factLabel}>Model</dt>
+                    <dd className={styles.factValue}>Solo Developer · Modular Monolith</dd>
+                  </div>
+                  <div className={styles.factRow}>
+                    <dt className={styles.factLabel}>Stack</dt>
+                    <dd className={styles.factValue}>Next.js, TypeScript, Drizzle, PostgreSQL</dd>
+                  </div>
+                </dl>
+              </aside>
+            ) : profile ? (
+              <aside className={styles.factsBox} aria-label="Ringkasan singkat">
+                <div className={styles.factsHeader}>
+                  <span>Ringkasan CMS</span>
                 </div>
-                <div className={styles.factRow}>
-                  <dt className={styles.factLabel}>Stack</dt>
-                  <dd className={styles.factValue}>Next.js, TypeScript, Drizzle, PostgreSQL</dd>
-                </div>
-              </dl>
-            </aside>
+                <dl className={styles.factsList}>
+                  {profile.headline ? (
+                    <div className={styles.factRow}>
+                      <dt className={styles.factLabel}>Peran</dt>
+                      <dd className={styles.factValue}>{profile.headline}</dd>
+                    </div>
+                  ) : null}
+                  {profile.socialLinks.length > 0 ? (
+                    <div className={styles.factRow}>
+                      <dt className={styles.factLabel}>Tautan</dt>
+                      <dd className={styles.factValue}>{profile.socialLinks.length} tautan terbit</dd>
+                    </div>
+                  ) : null}
+                  {profile.certificates.length > 0 ? (
+                    <div className={styles.factRow}>
+                      <dt className={styles.factLabel}>Sertifikat</dt>
+                      <dd className={styles.factValue}>{profile.certificates.length} sertifikat terbit</dd>
+                    </div>
+                  ) : null}
+                </dl>
+              </aside>
+            ) : null}
           </div>
         </div>
       </div>

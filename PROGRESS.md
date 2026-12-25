@@ -41,7 +41,7 @@ Jumlah task dan status batch mengikuti [MASTER_ROADMAP.md lokal](docs/developmen
 | Implementation status | **In Review (Draft PR #35)** — seluruh halaman publik telah diselaraskan dan perbaikan review CodeRabbit diterapkan. |
 | File relevan | `src/app/prototype/page.tsx`, `src/app/prototype/_components/*`, `src/app/prototype/prototype.module.css`, `tests/e2e/prototype.spec.ts`, `docs/development/reports/BATCH-10_homepage_prototype.md`. |
 | Pekerjaan tersisa | Review pemilik; keputusan tentang tipografi (DS-06), motion (DS-11 dan DESIGN_SYSTEM §9), navbar (DS-07), dan pencatatan dependency di TECH_STACK; isi teks masih contoh. |
-| Pengujian terakhir | `lint`, `typecheck`, `test` (85/85 pada 21 file), `test:integration` (19 lulus, 2 skipped), `test:e2e` (32/32 dengan 6 worker, termasuk 9 test prototype), `build`, `git diff --check` lulus. |
+| Pengujian terakhir | Ronde 2 (head `7f2498c`): `lint`, `typecheck`, `test` (86/86 pada 21 file), `test:integration` (`1 passed, 20 skipped` karena `TASK010_PG_BIN` tidak diset), `test:e2e -- --workers=1` (`34 passed, 2 skipped`), `build`, `git diff --check` lulus. (Catatan historis full-suite sebelumnya saat `TASK010_PG_BIN` tersedia: `test:integration` 19/21, `test:e2e` 32/32 pada `/prototype`.) |
 | Pengujian belum dijalankan | Screen reader sungguhan, forced colors, zoom 200%, Safari/Firefox, perangkat sentuh fisik, dan Lighthouse/CLS pada prototype; percobaan login production; drill media R2 nyata `davidatha-dev` (gate `TASK-028`), verifikasi checklist ruang Google Drive `>= 7 GB` & key offline pemilik. |
 
 ## Approved decisions

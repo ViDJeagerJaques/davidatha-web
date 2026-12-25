@@ -47,7 +47,8 @@ export function Hero({ projectsEnabled = true }: { projectsEnabled?: boolean } =
             >
               David Atha
             </h1>
-            <p className={styles.heroQuestion} data-hero-question aria-label="What do you want to know?">
+            <p className={styles.heroQuestion} data-hero-question>
+              <span className={styles.srOnly}>What do you want to know?</span>
               <span aria-hidden="true">
                 {"What do you want to "}
                 <span className={styles.cycleSlot}>

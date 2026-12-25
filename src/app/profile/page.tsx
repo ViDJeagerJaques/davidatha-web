@@ -42,8 +42,8 @@ export default async function PublicProfilePage({
         marker="PROFILE"
         title="Profil"
         lead="Ringkasan profil solo developer, latar belakang, tautan sosial, dan sertifikat yang dipublikasikan."
-        breadcrumbs={[
-          { label: "Beranda", href: "/" },
+        breadcrumbs={[{ label: "Beranda", href: "/" }]}
+        relatedLinks={[
           { label: "Now", href: "/now" },
           { label: "Kontak", href: "/contact" },
         ]}

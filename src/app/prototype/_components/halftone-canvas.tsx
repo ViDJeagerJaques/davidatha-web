@@ -323,7 +323,7 @@ type CanvasVariant = "hero" | "ambient";
 export function HalftoneCanvas({ variant = "hero" }: { variant?: CanvasVariant }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
-  const { settings, setPointCount, nextSignal, setPortraitInfo } = useStudioControls();
+  const { settings, setPointCount, nextSignal, setPortraitInfo, resetPhoto } = useStudioControls();
   const finePointer = useMediaQuery(FINE_POINTER_QUERY);
   const reducedMotion = useMediaQuery(REDUCED_MOTION_QUERY);
   const settingsRef = useRef(settings);
@@ -333,6 +333,7 @@ export function HalftoneCanvas({ variant = "hero" }: { variant?: CanvasVariant }
   const loopControlRef = useRef<{ start: () => void; stop: () => void } | null>(null);
   const reportCountRef = useRef(setPointCount);
   const reportPortraitRef = useRef(setPortraitInfo);
+  const resetPhotoRef = useRef(resetPhoto);
   const lastReportedCount = useRef(-1);
   const lastNextSignal = useRef(nextSignal);
   const isHero = variant === "hero";
@@ -352,7 +353,8 @@ export function HalftoneCanvas({ variant = "hero" }: { variant?: CanvasVariant }
   useEffect(() => {
     reportCountRef.current = setPointCount;
     reportPortraitRef.current = setPortraitInfo;
-  }, [setPointCount, setPortraitInfo]);
+    resetPhotoRef.current = resetPhoto;
+  }, [setPointCount, setPortraitInfo, resetPhoto]);
 
   useEffect(() => {
     if (nextSignal !== lastNextSignal.current) {
@@ -836,6 +838,7 @@ export function HalftoneCanvas({ variant = "hero" }: { variant?: CanvasVariant }
         if (settingsRef.current.photoUrl === url) {
           uploadedUrl = null;
           uploadedImg = null;
+          resetPhotoRef.current();
           rebuildItems();
           renderFrame(0);
         }

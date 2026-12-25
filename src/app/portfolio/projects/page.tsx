@@ -31,8 +31,8 @@ export default async function PublicProjectsPage() {
         marker="PORTFOLIO"
         title="Proyek"
         lead="Daftar karya dan sistem yang dipublikasikan secara resmi dari CMS."
-        breadcrumbs={[
-          { label: "Beranda", href: "/" },
+        breadcrumbs={[{ label: "Beranda", href: "/" }]}
+        relatedLinks={[
           { label: "Profil", href: "/profile" },
           { label: "GitHub Activity", href: "/portfolio/github" },
         ]}

@@ -42,8 +42,8 @@ export default async function PublicNowPage({
         marker="NOW"
         title="Now"
         lead="Catatan aktivitas terbaru yang sedang dikerjakan saat ini."
-        breadcrumbs={[
-          { label: "Beranda", href: "/" },
+        breadcrumbs={[{ label: "Beranda", href: "/" }]}
+        relatedLinks={[
           { label: "Profil", href: "/profile" },
           { label: "Kontak", href: "/contact" },
         ]}

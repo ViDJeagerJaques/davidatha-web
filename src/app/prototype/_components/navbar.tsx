@@ -174,6 +174,10 @@ function NavGroup({ group, pathname }: { group: NavGroup; pathname: string }) {
   const onTriggerKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.key !== "ArrowDown") return;
     event.preventDefault();
+    if (open) {
+      firstItemRef.current?.focus();
+      return;
+    }
     pendingFocus.current = true;
     openNow();
   };

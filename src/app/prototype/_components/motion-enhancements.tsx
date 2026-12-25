@@ -78,23 +78,6 @@ export function MotionEnhancements({ rootRef, paused }: MotionEnhancementsProps)
         }
       });
 
-      root.querySelectorAll<HTMLElement>("[data-section-parallax]").forEach((element) => {
-        gsap.fromTo(
-          element,
-          { y: 14 },
-          {
-            y: -14,
-            ease: "none",
-            scrollTrigger: {
-              trigger: element,
-              start: "top bottom",
-              end: "bottom top",
-              scrub: 0.8,
-            },
-          },
-        );
-      });
-
       root.querySelectorAll<HTMLElement>("[data-line-reveal]").forEach((element) => {
         gsap.fromTo(
           element,
@@ -106,20 +89,6 @@ export function MotionEnhancements({ rootRef, paused }: MotionEnhancementsProps)
             scrollTrigger: { trigger: element, start: "top 90%", once: true },
           },
         );
-      });
-
-      gsap.matchMedia(root).add("(min-width: 48rem)", () => {
-        root.querySelectorAll<HTMLElement>("[data-drift]").forEach((element) => {
-          gsap.fromTo(
-            element,
-            { x: 18 },
-            {
-              x: -18,
-              ease: "none",
-              scrollTrigger: { trigger: element, start: "top bottom", end: "bottom top", scrub: 1 },
-            },
-          );
-        });
       });
     }, root);
 

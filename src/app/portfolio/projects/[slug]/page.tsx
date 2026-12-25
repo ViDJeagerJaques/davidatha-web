@@ -73,8 +73,8 @@ export default async function PublicProjectDetailPage({
         breadcrumbs={[
           { label: "Beranda", href: "/" },
           { label: "Proyek", href: "/portfolio/projects" },
-          { label: "GitHub Activity", href: "/portfolio/github" },
         ]}
+        relatedLinks={[{ label: "GitHub Activity", href: "/portfolio/github" }]}
       />
 
       <PublicSectionCard index="02" marker="RINGKASAN" title="Ringkasan & Kontribusi">
