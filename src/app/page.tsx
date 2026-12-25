@@ -43,16 +43,24 @@ export default async function Home() {
     };
   }
 
+  const contactEmail =
+    homeData.profile?.contacts.find(
+      (item) => item.methodType.toLowerCase().includes("email") || item.value.includes("@"),
+    )?.value ?? null;
+  const githubUrl =
+    homeData.socialLinks.find((item) => item.platform.toLowerCase().includes("github"))?.url ??
+    null;
+
   return (
     <PrototypeShell
       className={[displayFont.variable, bodyFont.variable, monoFont.variable].join(" ")}
-      footer={<PrototypeFooter />}
+      footer={<PrototypeFooter socialLinks={homeData.socialLinks} />}
     >
-      <Hero />
+      <Hero projectsEnabled={homeData.projects.enabled} />
       <LatestActivity now={homeData.now} />
       <AboutMe profile={homeData.profile} />
       <SelectedProjects projects={homeData.projects} />
-      <Closing />
+      <Closing contactEmail={contactEmail} githubUrl={githubUrl} />
     </PrototypeShell>
   );
 }

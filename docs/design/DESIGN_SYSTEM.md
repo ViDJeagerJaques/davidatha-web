@@ -6,7 +6,7 @@
 | Domain proyek | davidatha.my.id |
 | Phase | 06 — UI/UX Design |
 | Batch | 03 — Final Design Review & Baseline Reconciliation |
-| Version | v0.2.2 |
+| Version | v0.2.3 |
 | Status | Approved Design Baseline |
 | Owner | Project Owner |
 | Design Concept | Cobalt Editorial |
@@ -450,7 +450,7 @@ Ukuran ditulis sebagai ukuran / line-height / bobot / tracking. H1 menggunakan S
 - **Lapisan khusus hero homepage:** Radial glow, 3D diagonal halftone wave, dan halftone portrait (`Bust`, `DA`, `Emblem` atau foto pemilik saat tersedia) hanya dirender di hero homepage (`/`, dan sandbox `/prototype`), tidak dipasang di halaman publik lainnya.
 - **Palet dan tipografi:** Tetap memakai token `--pde-*` pada `src/app/theme.css` untuk light dan dark mode. Font tetap `Bricolage Grotesque` (display), `Plus Jakarta Sans` (body dan UI), dan `IBM Plex Mono` (label kecil).
 - **Struktur Home & subhalaman:** Home memakai hero `Ctrl+K` diikuti section bernomor `01 Latest Activity`, `02 About Me`, `03 Proyek Pilihan`, dan `04 Contact` dalam kartu frosted glass. Subhalaman publik memakai header bernomor, kartu frosted glass, dan keadaan kosong jujur saat data CMS belum tersedia.
-- **Gerakan dan pointer:** Scroll reveal memakai GSAP ScrollTrigger (`opacity: 0 -> 1`, `translateY: 48 -> 0`, `scale: 0.98 -> 1`, durasi `0.9s`, stagger `0.08s`), nonaktif saat `prefers-reduced-motion`. Cursor jejak titik halftone hanya aktif pada perangkat pointer halus tanpa cincin atau label teks.
+- **Gerakan, kontrol publik, dan pointer:** Scroll reveal memakai GSAP ScrollTrigger (`opacity: 0 -> 1`, `translateY: 48 -> 0`, `scale: 0.98 -> 1`, durasi `0.9s`, stagger `0.08s`), nonaktif saat `prefers-reduced-motion`. Navbar menyediakan tombol jeda/lanjutkan animasi publik (`Jeda animasi latar` / `Lanjutkan animasi latar`) untuk menghentikan loop canvas dan siklus kata hero tanpa membangun ulang state canvas, serta palet perintah `Ctrl+K` menyediakan pemilihan dan reset tema (`Ikuti tema sistem`). Cursor jejak titik halftone hanya aktif pada perangkat pointer halus tanpa cincin atau label teks.
 - **Studio Controls:** Tersembunyi dari pengunjung umum; hanya dapat dibuka di pengembangan lokal melalui parameter `?studio=1`.
 
 ### Revision history
@@ -462,3 +462,4 @@ Ukuran ditulis sebagai ukuran / line-height / bobot / tracking. H1 menggunakan S
 | v0.2.0 | 6 Desember 2026 | Approved Design Baseline | FDA-01–13, token tetap, kontras dihitung ulang, serta scope P0/P2 dan gate rilis diselaraskan. |
 | v0.2.1 | 24 Desember 2026 | Applied on Home & Public Shell | Menambahkan panduan background diamond grid & dust bersama semua page, hero-only glow/wave/portrait, scroll reveal, cursor jejak titik, struktur Home `01`–`04`, dan Studio Controls tersembunyi. |
 | v0.2.2 | 24 Desember 2026 | Applied to All Public Pages | Menyelaraskan seluruh halaman publik (`/now`, `/profile`, `/contact`, `/portfolio/projects`, `/portfolio/projects/[slug]`, `/portfolio/github`) ke design system ini; navbar atas tujuh grup + `Ctrl+K` menggantikan sidebar lama `WorkspaceShell` di halaman publik. |
+| v0.2.3 | 25 Desember 2026 | Review Fixes Applied | Menambahkan tombol jeda animasi publik pada navbar, opsi reset/tema sistem pada `Ctrl+K`, serta penegakan gerbang publikasi CMS dan keadaan kosong jujur pada `/` dan `/contact`. |

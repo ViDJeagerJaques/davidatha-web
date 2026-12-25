@@ -36,7 +36,7 @@ export default async function PublicProfilePage({
   }
 
   return (
-    <PublicPageShell>
+    <PublicPageShell socialLinks={profile?.socialLinks ?? []}>
       <PublicPageHeader
         index="01"
         marker="PROFILE"

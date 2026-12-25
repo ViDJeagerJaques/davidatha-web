@@ -219,7 +219,7 @@ test.describe("Batch 10 homepage prototype at /prototype", () => {
 
     await expect(page.getByRole("heading", { name: "Mari bangun sesuatu" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Salin Email" })).toBeVisible();
-    await expect(page.getByText("250402049@student.umri.ac.id")).toBeVisible();
+    await expect(page.getByText(/contoh@davidatha\.my\.id/i)).toBeVisible();
     await expect(page.getByRole("link", { name: "GitHub" }).first()).toHaveAttribute(
       "href",
       "https://github.com/ViDJeagerJaques",
@@ -516,15 +516,21 @@ test.describe("Homepage at / (Batch 10 applied)", () => {
     await expect(page.getByRole("heading", { name: "Proyek Pilihan" })).toBeVisible();
     await expect(page.locator("#contact-section")).toBeVisible();
     await expect(page.getByRole("heading", { name: /Mari bangun sesuatu/i })).toBeVisible();
-    await expect(page.getByRole("button", { name: /Salin Email/i })).toBeVisible();
-    await expect(page.getByRole("link", { name: /GitHub/i }).first()).toBeVisible();
+    await expect(page.getByText(/Email publik belum dipublikasikan di CMS/i)).toBeVisible();
     await expect(page.locator("#contact-section").getByText("Guestbook")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Salin Email/i })).toHaveCount(0);
 
     await page.keyboard.press("Control+k");
     const palette = page.getByRole("dialog", { name: "Palet perintah" });
     await expect(palette).toBeVisible();
-    await page.keyboard.press("Escape");
+    await palette.getByRole("combobox").fill("Ikuti sistem");
+    await page.keyboard.press("Enter");
     await expect(palette).toHaveCount(0);
+
+    await banner.getByRole("button", { name: /^Jeda animasi latar$/ }).click();
+    await expect(layer).toHaveAttribute("data-animating", "false");
+    await banner.getByRole("button", { name: /^Lanjutkan animasi latar$/ }).click();
+    await expect(layer).toHaveAttribute("data-animating", "true");
 
     await banner.getByRole("button", { name: /^Ganti ke mode/ }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
@@ -591,8 +597,8 @@ test.describe("Homepage at / (Batch 10 applied)", () => {
     }
 
     await page.goto("/contact");
-    await expect(page.getByRole("button", { name: /Salin Email/i })).toBeVisible();
-    await expect(page.getByRole("link", { name: /GitHub/i }).first()).toBeVisible();
+    await expect(page.getByText(/Email publik belum dipublikasikan di CMS/i)).toBeVisible();
+    await expect(page.locator("#contact-section").getByRole("link", { name: "Kirim pesan" })).toHaveCount(0);
     await expect(page.locator("#contact-section").getByText("Guestbook")).toBeVisible();
 
     const contactIndices = await page

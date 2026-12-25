@@ -5,25 +5,27 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { CommandTrigger } from "./command-palette";
 import { useCommandPalette } from "./prototype-shell";
+import { useStudioControls } from "./studio-controls";
 import { REDUCED_MOTION_QUERY, useMediaQuery } from "./use-media-query";
 import styles from "../prototype.module.css";
 
 const CYCLE_WORDS = ["know", "find", "do", "search", "build", "explore"] as const;
 
-export function Hero() {
+export function Hero({ projectsEnabled = true }: { projectsEnabled?: boolean } = {}) {
   const { open, openPalette, triggerRef } = useCommandPalette();
+  const { settings } = useStudioControls();
   const heroRef = useRef<HTMLElement>(null);
   const reducedMotion = useMediaQuery(REDUCED_MOTION_QUERY);
   const [wordIndex, setWordIndex] = useState(0);
 
   useEffect(() => {
-    if (reducedMotion) return;
+    if (reducedMotion || settings.paused) return;
     const timer = window.setInterval(() => {
       if (document.hidden) return;
       setWordIndex((prev) => (prev + 1) % CYCLE_WORDS.length);
     }, 2400);
     return () => window.clearInterval(timer);
-  }, [reducedMotion]);
+  }, [reducedMotion, settings.paused]);
 
   const activeWord = reducedMotion ? CYCLE_WORDS[0] : CYCLE_WORDS[wordIndex];
 
@@ -57,13 +59,15 @@ export function Hero() {
               </span>
             </p>
             <div className={styles.actions}>
-              <Link
-                href="/portfolio/projects"
-                className={`${styles.button} ${styles.buttonPrimary}`}
-              >
-                Lihat proyek
-                <ArrowUpRight aria-hidden="true" />
-              </Link>
+              {projectsEnabled ? (
+                <Link
+                  href="/portfolio/projects"
+                  className={`${styles.button} ${styles.buttonPrimary}`}
+                >
+                  Lihat proyek
+                  <ArrowUpRight aria-hidden="true" />
+                </Link>
+              ) : null}
               <Link href="/profile" className={`${styles.button} ${styles.buttonSecondary}`}>
                 Tentang David
               </Link>

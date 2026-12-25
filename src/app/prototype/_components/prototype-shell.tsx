@@ -70,15 +70,15 @@ export function PrototypeShell({
     setPaletteOpen(true);
   }, [menu]);
 
-  const closePalette = useCallback(() => {
-    restoreSearchFocus.current = true;
+  const closePalette = useCallback((options?: { restoreFocus?: boolean }) => {
+    restoreSearchFocus.current = options?.restoreFocus ?? true;
     setPaletteOpen(false);
   }, []);
 
   useEffect(() => {
     if (paletteOpen || !restoreSearchFocus.current) return;
     restoreSearchFocus.current = false;
-    window.requestAnimationFrame(() => triggerRef.current?.focus());
+    window.requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }));
   }, [paletteOpen]);
 
   useEffect(() => {

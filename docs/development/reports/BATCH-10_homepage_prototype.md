@@ -5,9 +5,9 @@
 | Identitas | Nilai |
 |---|---|
 | Proyek | Personal Digital Ecosystem — davidatha.my.id |
-| Cakupan | Prototype homepage interaktif satu halaman pada route sandbox `/prototype` untuk menilai scrolling, cursor, transisi, navbar, background, tipografi, dan motion |
-| Tanggal | 21 Desember 2026 |
-| Status | **Ready for Review — prototype, belum diterapkan ke website utama** |
+| Cakupan | Prototype homepage `/prototype` yang telah diterapkan ke homepage `/` dan seluruh halaman publik (`/now`, `/profile`, `/contact`, `/portfolio/projects`, `/portfolio/projects/[slug]`, `/portfolio/github`), dengan `/prototype` tetap dipertahankan sebagai sandbox |
+| Tanggal | 25 Desember 2026 |
+| Status | **Draft PR #35 — Diterapkan ke halaman publik; menunggu review & persetujuan merge pemilik** |
 | Branch | `codex-independent/batch-10-homepage-prototype` → `main` |
 | Base (`main`) | `70fbe53a6b2e99a452c7ff85b460280438aa0383` (`70fbe53`, PR #34 merged) |
 | Referensi | [page.tsx](../../../src/app/prototype/page.tsx), [prototype-shell.tsx](../../../src/app/prototype/_components/prototype-shell.tsx), [navbar.tsx](../../../src/app/prototype/_components/navbar.tsx), [sections.tsx](../../../src/app/prototype/_components/sections.tsx), [prototype.spec.ts](../../../tests/e2e/prototype.spec.ts), [theme.css](../../../src/app/theme.css) |
@@ -56,7 +56,7 @@ Alasan: ketiga grup yang punya route aktif seluruh item-nya aktif, sehingga tida
 
 ## 5. Batas Scope
 
-Tidak diubah: route publik utama, `WorkspaceShell`, `theme.css`, `globals.css`, schema, migration, auth, CMS, API, R2, backup, environment, dan `distribution_hold`. Tidak ada tindakan terhadap Neon, R2, atau DNS.
+Halaman publik yang diselaraskan mengikuti [DESIGN_SYSTEM.md](../../design/DESIGN_SYSTEM.md): `/`, `/now`, `/profile`, `/contact`, `/portfolio/projects`, `/portfolio/projects/[slug]`, `/portfolio/github`, serta `/prototype` sebagai sandbox. Konten asli (email kontak, tautan sosial, proyek, profil, dan `Now`) tetap tunduk pada gerbang publikasi CMS (`Published + Public` dan `distribution_hold`), dan pada Preview Vercel (`preview-readonly`) halaman publik menampilkan keadaan kosong jujur sementara database, auth, R2, admin, dan mutasi tetap fail-closed. Tidak diubah: schema, migration, auth, CMS, API, R2, backup, `/admin/*` (tetap memakai `WorkspaceShell` tanpa ambient canvas), dan `distribution_hold` (`true`). Tidak ada tindakan terhadap Neon produksi, R2, atau DNS.
 
 ## 6. Hasil Uji `/prototype`
 

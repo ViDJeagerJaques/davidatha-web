@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, CornerDownLeft, Hash, Search, X } from "lucide-react";
+import { ArrowUpRight, CornerDownLeft, Hash, Search, SunMoon, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import {
   useEffect,
@@ -11,16 +11,18 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from "react";
+import { setTheme } from "@/app/theme-preference";
 import { PUBLIC_NAV_GROUPS } from "@/lib/navigation";
 import styles from "./command-palette.module.css";
 
 type CommandItem = {
   id: string;
   label: string;
-  group: "Di halaman ini" | "Halaman aktif";
+  group: "Di halaman ini" | "Halaman aktif" | "Preferensi";
   href: string;
   keywords: string;
-  kind: "section" | "route";
+  kind: "section" | "route" | "action";
+  action?: () => void;
 };
 
 const SECTION_COMMANDS: readonly CommandItem[] = [
@@ -75,7 +77,38 @@ const ROUTE_COMMANDS: readonly CommandItem[] = PUBLIC_NAV_GROUPS.flatMap((group)
   }),
 );
 
-const ALL_COMMANDS: readonly CommandItem[] = [...SECTION_COMMANDS, ...ROUTE_COMMANDS];
+const THEME_COMMANDS: readonly CommandItem[] = [
+  {
+    id: "theme-system-reset",
+    label: "Tema: Ikuti sistem (Reset)",
+    group: "Preferensi",
+    href: "#theme-system",
+    keywords: "tema theme system reset default os",
+    kind: "action",
+    action: () => setTheme("system", true),
+  },
+  {
+    id: "theme-light",
+    label: "Tema: Mode terang",
+    group: "Preferensi",
+    href: "#theme-light",
+    keywords: "tema theme light terang cream",
+    kind: "action",
+    action: () => setTheme("light"),
+  },
+  {
+    id: "theme-dark",
+    label: "Tema: Mode gelap",
+    group: "Preferensi",
+    href: "#theme-dark",
+    keywords: "tema theme dark gelap cobalt",
+    kind: "action",
+    action: () => setTheme("dark"),
+  },
+];
+
+const ALL_COMMANDS: readonly CommandItem[] = [...SECTION_COMMANDS, ...ROUTE_COMMANDS, ...THEME_COMMANDS];
+const SUBPAGE_COMMANDS: readonly CommandItem[] = [...ROUTE_COMMANDS, ...THEME_COMMANDS];
 
 export function CommandTrigger({
   triggerRef,
@@ -113,20 +146,21 @@ export function CommandPalette({
   includeSections = true,
 }: {
   open: boolean;
-  onClose: () => void;
+  onClose: (options?: { restoreFocus?: boolean }) => void;
   reducedMotion: boolean;
   includeSections?: boolean;
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const dialogId = "prototype-command-palette";
   const listboxId = useId();
 
   const availableCommands = useMemo(
-    () => (includeSections ? ALL_COMMANDS : ROUTE_COMMANDS),
+    () => (includeSections ? ALL_COMMANDS : SUBPAGE_COMMANDS),
     [includeSections],
   );
 
@@ -160,15 +194,20 @@ export function CommandPalette({
     document.getElementById(activeOptionId)?.scrollIntoView({ block: "nearest" });
   }, [open, activeOptionId]);
 
-  const handleClose = () => {
+  const handleClose = (options?: { restoreFocus?: boolean }) => {
     setQuery("");
     setActiveIndex(0);
-    onClose();
+    onClose(options);
   };
 
   const selectItem = (item: CommandItem) => {
-    handleClose();
+    if (item.kind === "action" && item.action) {
+      item.action();
+      handleClose();
+      return;
+    }
     if (item.kind === "section") {
+      handleClose({ restoreFocus: false });
       const target = document.getElementById(item.href.slice(1));
       if (target) {
         target.scrollIntoView({
@@ -178,6 +217,7 @@ export function CommandPalette({
       }
       return;
     }
+    handleClose({ restoreFocus: false });
     router.push(item.href);
   };
 
@@ -188,6 +228,25 @@ export function CommandPalette({
       handleClose();
       return;
     }
+    if (event.key === "Tab") {
+      const focusable = dialogRef.current?.querySelectorAll<HTMLElement>(
+        "input, button:not([disabled]), [href]",
+      );
+      if (!focusable?.length) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const current = document.activeElement;
+      const inside = dialogRef.current?.contains(current) ?? false;
+      if (event.shiftKey && (!inside || current === first)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (!inside || current === last)) {
+        event.preventDefault();
+        first.focus();
+      }
+      return;
+    }
+    if (event.target !== inputRef.current) return;
     if (event.key === "ArrowDown") {
       event.preventDefault();
       if (filtered.length > 0) {
@@ -210,6 +269,7 @@ export function CommandPalette({
 
   const sectionItems = filtered.filter((item) => item.group === "Di halaman ini");
   const routeItems = filtered.filter((item) => item.group === "Halaman aktif");
+  const themeItems = filtered.filter((item) => item.group === "Preferensi");
 
   const renderGroup = (label: string, items: readonly CommandItem[]) => {
     if (items.length === 0) return null;
@@ -234,6 +294,8 @@ export function CommandPalette({
               <span className={styles.optionLead}>
                 {item.kind === "section" ? (
                   <Hash className={styles.optionIcon} aria-hidden="true" />
+                ) : item.kind === "action" ? (
+                  <SunMoon className={styles.optionIcon} aria-hidden="true" />
                 ) : (
                   <ArrowUpRight className={styles.optionIcon} aria-hidden="true" />
                 )}
@@ -243,7 +305,13 @@ export function CommandPalette({
                 {selected ? (
                   <CornerDownLeft className={styles.enterIcon} aria-hidden="true" />
                 ) : (
-                  <span>{item.kind === "section" ? "Bagian" : item.href}</span>
+                  <span>
+                    {item.kind === "section"
+                      ? "Bagian"
+                      : item.kind === "action"
+                        ? "Tema"
+                        : item.href}
+                  </span>
                 )}
               </span>
             </button>
@@ -264,6 +332,7 @@ export function CommandPalette({
       }}
     >
       <div
+        ref={dialogRef}
         id={dialogId}
         role="dialog"
         aria-modal="true"
@@ -292,7 +361,7 @@ export function CommandPalette({
           <button
             type="button"
             className={styles.closeBtn}
-            onClick={handleClose}
+            onClick={() => handleClose()}
             aria-label="Tutup pencarian"
           >
             <X aria-hidden="true" />
@@ -304,6 +373,7 @@ export function CommandPalette({
           role="listbox"
           aria-label="Tujuan aktif"
           className={styles.list}
+          data-lenis-prevent
         >
           {filtered.length === 0 ? (
             <p className={styles.empty}>Tidak ada tujuan yang cocok.</p>
@@ -311,6 +381,7 @@ export function CommandPalette({
             <>
               {renderGroup("Di halaman ini", sectionItems)}
               {renderGroup("Halaman aktif", routeItems)}
+              {renderGroup("Preferensi", themeItems)}
             </>
           )}
         </div>

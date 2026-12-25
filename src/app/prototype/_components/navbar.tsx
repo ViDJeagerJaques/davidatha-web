@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, Menu, Moon, Sun, X } from "lucide-react";
+import { ChevronDown, Menu, Moon, Pause, Play, Sun, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -15,7 +15,7 @@ import {
 import { currentTheme, serverTheme, setTheme, subscribeTheme } from "@/app/theme-preference";
 import { MonogramMark } from "@/components/shell/MonogramMark";
 import { PUBLIC_NAV_GROUPS, isNavItemActive, type NavGroup } from "@/lib/navigation";
-import { StudioControlsTrigger } from "./studio-controls";
+import { StudioControlsTrigger, useStudioControls } from "./studio-controls";
 import layout from "../prototype.module.css";
 import styles from "./navbar.module.css";
 
@@ -105,6 +105,24 @@ function ThemeToggle() {
           <Moon />
         </span>
       </span>
+    </button>
+  );
+}
+
+function MotionToggle() {
+  const { settings, updateSetting } = useStudioControls();
+  const label = settings.paused ? "Lanjutkan animasi latar" : "Jeda animasi latar";
+
+  return (
+    <button
+      type="button"
+      className={styles.iconButton}
+      aria-label={label}
+      title={label}
+      aria-pressed={settings.paused}
+      onClick={() => updateSetting("paused", !settings.paused)}
+    >
+      {settings.paused ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
     </button>
   );
 }
@@ -288,6 +306,7 @@ export function Navbar({ menu, hidden = false }: { menu: MobileMenuController; h
           </ul>
         </nav>
         <div className={styles.controls}>
+          <MotionToggle />
           <ThemeToggle />
           <StudioControlsTrigger buttonClassName={styles.iconButton} />
           <button
@@ -353,6 +372,7 @@ export function MobileMenuOverlay({ menu }: { menu: MobileMenuController }) {
       aria-label="Menu navigasi"
       className={`${styles.overlay} ${layout.scope}`}
       data-open="true"
+      data-lenis-prevent
       onKeyDown={onKeyDown}
     >
       <div className={layout.container}>

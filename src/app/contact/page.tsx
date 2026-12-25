@@ -41,8 +41,16 @@ export default async function PublicContactPage({
   const socialIndex = hasSocialLinks ? String(nextIndex++).padStart(2, "0") : null;
   const contactCardIndex = String(nextIndex).padStart(2, "0");
 
+  const contactEmail =
+    profile?.contacts.find(
+      (item) => item.methodType.toLowerCase().includes("email") || item.value.includes("@"),
+    )?.value ?? null;
+  const githubUrl =
+    profile?.socialLinks.find((item) => item.platform.toLowerCase().includes("github"))?.url ??
+    null;
+
   return (
-    <PublicPageShell>
+    <PublicPageShell socialLinks={profile?.socialLinks ?? []}>
       <PublicPageHeader
         index="01"
         marker="CONTACT"
@@ -113,7 +121,12 @@ export default async function PublicContactPage({
 
       <section id="contact-section" className={styles.section} aria-labelledby="prototype-contact-heading">
         <div className={styles.container}>
-          <ContactCard index={contactCardIndex} />
+          <ContactCard
+            index={contactCardIndex}
+            contactEmail={contactEmail}
+            githubUrl={githubUrl}
+            hideContactLink
+          />
         </div>
       </section>
     </PublicPageShell>

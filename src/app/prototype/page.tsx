@@ -24,9 +24,9 @@ export default function PrototypePage() {
     >
       <Hero />
       <LatestActivity />
-      <AboutMe />
-      <SelectedProjects />
-      <Closing />
+      <AboutMe isSandbox />
+      <SelectedProjects isSandbox />
+      <Closing isSandbox />
     </PrototypeShell>
   );
 }

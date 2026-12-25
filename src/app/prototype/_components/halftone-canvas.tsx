@@ -330,6 +330,7 @@ export function HalftoneCanvas({ variant = "hero" }: { variant?: CanvasVariant }
   const redrawRef = useRef<(() => void) | null>(null);
   const nextRef = useRef<(() => void) | null>(null);
   const loadPhotoRef = useRef<((url: string | null, name: string | null) => void) | null>(null);
+  const loopControlRef = useRef<{ start: () => void; stop: () => void } | null>(null);
   const reportCountRef = useRef(setPointCount);
   const reportPortraitRef = useRef(setPortraitInfo);
   const lastReportedCount = useRef(-1);
@@ -340,8 +341,13 @@ export function HalftoneCanvas({ variant = "hero" }: { variant?: CanvasVariant }
 
   useEffect(() => {
     settingsRef.current = settings;
+    if (settings.paused || reducedMotion) {
+      loopControlRef.current?.stop();
+    } else {
+      loopControlRef.current?.start();
+    }
     redrawRef.current?.();
-  }, [settings]);
+  }, [settings, reducedMotion]);
 
   useEffect(() => {
     reportCountRef.current = setPointCount;
@@ -431,7 +437,7 @@ export function HalftoneCanvas({ variant = "hero" }: { variant?: CanvasVariant }
       if (items.length < 2) return;
       prevIndex = activeIndex;
       activeIndex = (activeIndex + 1) % items.length;
-      if (reducedMotion) {
+      if (reducedMotion || settingsRef.current.paused) {
         transitioning = false;
         transitionProgress = 1;
       } else {
@@ -856,6 +862,7 @@ export function HalftoneCanvas({ variant = "hero" }: { variant?: CanvasVariant }
     redrawRef.current = () => renderFrame(0);
     nextRef.current = triggerNextPortrait;
     loadPhotoRef.current = loadPhoto;
+    loopControlRef.current = { start: startLoop, stop: stopLoop };
 
     window.addEventListener("resize", resize);
     window.addEventListener("scroll", onScroll, { passive: true });
@@ -889,6 +896,7 @@ export function HalftoneCanvas({ variant = "hero" }: { variant?: CanvasVariant }
       redrawRef.current = null;
       nextRef.current = null;
       loadPhotoRef.current = null;
+      loopControlRef.current = null;
       observer.disconnect();
       colorMedia.removeEventListener("change", onSchemeChange);
       window.removeEventListener("resize", resize);
@@ -897,7 +905,7 @@ export function HalftoneCanvas({ variant = "hero" }: { variant?: CanvasVariant }
       window.removeEventListener("pointermove", onPointerMove);
       document.removeEventListener("pointerleave", onPointerLeave);
     };
-  }, [finePointer, isHero, reducedMotion, settings.paused]);
+  }, [finePointer, isHero, reducedMotion]);
 
   return (
     <div

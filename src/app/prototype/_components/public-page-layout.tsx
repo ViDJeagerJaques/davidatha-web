@@ -1,17 +1,24 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import type { PublicSocialLinkDto } from "@/lib/server/profile-service";
 import { bodyFont, displayFont, monoFont } from "../fonts";
 import styles from "../prototype.module.css";
 import { PrototypeShell } from "./prototype-shell";
 import { PrototypeFooter } from "./sections";
 
-export function PublicPageShell({ children }: { children: ReactNode }) {
+export function PublicPageShell({
+  socialLinks = [],
+  children,
+}: {
+  socialLinks?: readonly PublicSocialLinkDto[];
+  children: ReactNode;
+}) {
   return (
     <PrototypeShell
       canvasVariant="ambient"
       showTopSearch
       className={[displayFont.variable, bodyFont.variable, monoFont.variable].join(" ")}
-      footer={<PrototypeFooter />}
+      footer={<PrototypeFooter socialLinks={socialLinks} />}
     >
       {children}
     </PrototypeShell>

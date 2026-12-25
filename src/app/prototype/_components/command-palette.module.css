@@ -126,6 +126,10 @@
   border-bottom: 1px solid var(--pde-border-subtle);
 }
 
+.searchRow:focus-within {
+  box-shadow: inset 0 0 0 2px var(--pde-primary);
+}
+
 .searchIcon {
   flex: none;
   width: 1.125rem;

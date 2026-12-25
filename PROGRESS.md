@@ -6,11 +6,11 @@ Checkpoint operasional lokal untuk handoff lintas sesi. Ikuti aturan [AGENTS.md]
 
 | Item | Status |
 |---|---|
-| Last updated | 21 Desember 2026 (prototype homepage Batch 10 di `/prototype` disiapkan; **prototype, belum diterapkan ke website utama**) |
-| Active phase | Batch 10 — Prototype Homepage (Draft PR **Ready for Review**) |
+| Last updated | 25 Desember 2026 (desain Batch 10 diterapkan ke `/` dan seluruh halaman publik pada Draft PR #35; `/prototype` tetap sebagai sandbox; Preview read-only terisolasi aktif) |
+| Active phase | Batch 10 — Penerapan Desain Publik & Review PR #35 (Draft) |
 | Active batch | Batch 10 — Prototype Homepage (`PR #34` merged pada `70fbe53`; Draft PR `batch-10-homepage-prototype` dibuka). |
 | Last completed task | TASK-029 (`63f7411`), Pra-Rilis (`ad7dd5b`), Isolasi (`8d358e0`), Migration Runner (`e8abf4f`), Fix Preflight (`ca3e47a`), Production Auth Operator (`e6f1c31`), & Fix Koneksi Runtime (`70fbe53`) |
-| Next task | Pemilik menilai `/prototype` dan mereview Draft PR `codex-independent/batch-10-homepage-prototype`, lalu memutuskan tipografi, motion, dan navbar untuk website utama. |
+| Next task | Pemilik meninjau Preview dan hasil perbaikan review CodeRabbit pada Draft PR #35 sebelum keputusan merge. |
 | Main SHA | `70fbe53` |
 | Active branch | `codex-independent/batch-10-homepage-prototype` |
 | Active PR | Draft PR `codex-independent/batch-10-homepage-prototype` menuju `main` (siap untuk review, belum untuk merge). |
@@ -36,9 +36,9 @@ Jumlah task dan status batch mengikuti [MASTER_ROADMAP.md lokal](docs/developmen
 
 | Item | Checkpoint |
 |---|---|
-| Objective | Prototype homepage interaktif di route sandbox `/prototype` untuk menilai scrolling, cursor, transisi, navbar, background, tipografi, dan motion sebelum diterapkan ke website utama. |
-| Scope | `src/app/prototype/**` (font, navbar fixed top, background, hero, lima section, motion, cursor), `tests/e2e/prototype.spec.ts`, dependency `motion`, `gsap`, `lenis`, `lucide-react`, dan laporan Batch 10. Route utama, CMS, auth, database, environment, dan `distribution_hold` tidak diubah. |
-| Implementation status | **Ready for Review** pada Draft PR `codex-independent/batch-10-homepage-prototype`. Prototype; belum diterapkan ke website utama. |
+| Objective | Menerapkan desain Batch 10 ke `/` dan seluruh halaman publik (`/now`, `/profile`, `/contact`, `/portfolio/projects`, `/portfolio/projects/[slug]`, `/portfolio/github`) dengan `/prototype` sebagai sandbox serta mode Preview read-only terisolasi. |
+| Scope | `src/app/page.tsx`, `src/app/{now,profile,contact,portfolio}/**`, `src/app/prototype/**`, `src/instrumentation.ts`, `src/lib/server/environment.ts`, `src/components/shell/WorkspaceShellClient.tsx`, `docs/design/DESIGN_SYSTEM.md`, `docs/development/ENVIRONMENT.md`, `docs/development/reports/BATCH-10_homepage_prototype.md`, dan tes terkait. Schema, migration, auth, database produksi, R2, dan `distribution_hold` (`true`) tidak diubah. |
+| Implementation status | **In Review (Draft PR #35)** — seluruh halaman publik telah diselaraskan dan perbaikan review CodeRabbit diterapkan. |
 | File relevan | `src/app/prototype/page.tsx`, `src/app/prototype/_components/*`, `src/app/prototype/prototype.module.css`, `tests/e2e/prototype.spec.ts`, `docs/development/reports/BATCH-10_homepage_prototype.md`. |
 | Pekerjaan tersisa | Review pemilik; keputusan tentang tipografi (DS-06), motion (DS-11 dan DESIGN_SYSTEM §9), navbar (DS-07), dan pencatatan dependency di TECH_STACK; isi teks masih contoh. |
 | Pengujian terakhir | `lint`, `typecheck`, `test` (85/85 pada 21 file), `test:integration` (19 lulus, 2 skipped), `test:e2e` (32/32 dengan 6 worker, termasuk 9 test prototype), `build`, `git diff --check` lulus. |

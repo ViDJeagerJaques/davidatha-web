@@ -13,6 +13,7 @@ type MotionEnhancementsProps = {
 
 export function MotionEnhancements({ rootRef, paused }: MotionEnhancementsProps) {
   const lenisRef = useRef<Lenis | null>(null);
+  const pausedRef = useRef(paused);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -126,7 +127,7 @@ export function MotionEnhancements({ rootRef, paused }: MotionEnhancementsProps)
       if (document.hidden) {
         lenis.stop();
       } else {
-        lenis.start();
+        if (!pausedRef.current) lenis.start();
         ScrollTrigger.refresh();
       }
     };
@@ -143,6 +144,7 @@ export function MotionEnhancements({ rootRef, paused }: MotionEnhancementsProps)
   }, [rootRef]);
 
   useEffect(() => {
+    pausedRef.current = paused;
     if (paused) lenisRef.current?.stop();
     else lenisRef.current?.start();
   }, [paused]);

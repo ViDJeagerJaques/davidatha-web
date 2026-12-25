@@ -242,6 +242,7 @@ export function StudioControlsTrigger({ buttonClassName }: { buttonClassName: st
           role="region"
           aria-label="Studio Controls"
           className={styles.popover}
+          data-lenis-prevent
         >
           <div className={styles.header}>
             <div className={styles.headerText}>

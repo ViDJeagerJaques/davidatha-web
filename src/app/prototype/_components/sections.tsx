@@ -1,6 +1,7 @@
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import type { PublicHomeData } from "@/lib/server/home-service";
+import type { PublicSocialLinkDto } from "@/lib/server/profile-service";
 import { ContactCard } from "./contact-card";
 import styles from "../prototype.module.css";
 
@@ -27,7 +28,11 @@ export function LatestActivity({ now = null }: { now?: PublicHomeData["now"] }) 
                 className={`${styles.display} ${styles.activityTitle}`}
                 data-section-parallax
               >
-                {now?.periodLabel ? `Now · ${now.periodLabel}` : "Belum ada aktivitas terbaru"}
+                {now
+                  ? now.periodLabel
+                    ? `Now · ${now.periodLabel}`
+                    : "Aktivitas Terkini"
+                  : "Belum ada aktivitas terbaru"}
               </h2>
               <p className={`${styles.prose} ${styles.muted}`}>
                 {now?.activitySummary ??
@@ -45,7 +50,13 @@ export function LatestActivity({ now = null }: { now?: PublicHomeData["now"] }) 
   );
 }
 
-export function AboutMe({ profile = null }: { profile?: PublicHomeData["profile"] }) {
+export function AboutMe({
+  profile = null,
+  isSandbox = false,
+}: {
+  profile?: PublicHomeData["profile"];
+  isSandbox?: boolean;
+}) {
   return (
     <section
       id="about-me"
@@ -70,7 +81,9 @@ export function AboutMe({ profile = null }: { profile?: PublicHomeData["profile"
               </h2>
               <p className={`${styles.prose} ${styles.muted}`}>
                 {profile?.bio ??
-                  "David Atha adalah pengembang solo yang berfokus pada sistem informasi, pengelolaan data, dan antarmuka yang tenang serta jelas. Ringkasan profil lengkap tersedia pada halaman Profile."}
+                  (isSandbox
+                    ? "Contoh teks: David Atha adalah pengembang solo yang berfokus pada sistem informasi dan antarmuka web."
+                    : "Ringkasan profil belum dipublikasikan di CMS. Periksa kembali setelah profil dipublikasikan.")}
               </p>
               <div className={styles.pillRow} aria-label="Teknologi utama">
                 {["Next.js", "TypeScript", "Tailwind CSS", "PostgreSQL", "HTML5 Canvas"].map(
@@ -132,7 +145,13 @@ const SAMPLE_PROJECTS = [
   },
 ] as const;
 
-export function SelectedProjects({ projects }: { projects?: PublicHomeData["projects"] }) {
+export function SelectedProjects({
+  projects,
+  isSandbox = false,
+}: {
+  projects?: PublicHomeData["projects"];
+  isSandbox?: boolean;
+}) {
   const enabled = projects ? projects.enabled : true;
   const items =
     projects && projects.items.length > 0
@@ -143,7 +162,9 @@ export function SelectedProjects({ projects }: { projects?: PublicHomeData["proj
           summary: item.summary,
           meta: item.contribution,
         }))
-      : SAMPLE_PROJECTS;
+      : isSandbox
+        ? SAMPLE_PROJECTS
+        : [];
 
   return (
     <section
@@ -172,6 +193,10 @@ export function SelectedProjects({ projects }: { projects?: PublicHomeData["proj
           {!enabled ? (
             <p className={`${styles.prose} ${styles.muted}`}>
               Halaman proyek publik sedang dinonaktifkan oleh pemilik.
+            </p>
+          ) : items.length === 0 ? (
+            <p className={`${styles.prose} ${styles.muted}`}>
+              Belum ada proyek publik yang dipublikasikan.
             </p>
           ) : (
             <ul className={styles.projectList}>
@@ -207,7 +232,15 @@ export function SelectedProjects({ projects }: { projects?: PublicHomeData["proj
   );
 }
 
-export function Closing() {
+export function Closing({
+  contactEmail = null,
+  githubUrl = null,
+  isSandbox = false,
+}: {
+  contactEmail?: string | null;
+  githubUrl?: string | null;
+  isSandbox?: boolean;
+} = {}) {
   return (
     <section
       id="contact-section"
@@ -215,13 +248,23 @@ export function Closing() {
       aria-labelledby="prototype-contact-heading"
     >
       <div className={styles.container}>
-        <ContactCard />
+        <ContactCard
+          contactEmail={contactEmail}
+          githubUrl={githubUrl}
+          isSandbox={isSandbox}
+        />
       </div>
     </section>
   );
 }
 
-export function PrototypeFooter({ isSandbox = false }: { isSandbox?: boolean }) {
+export function PrototypeFooter({
+  isSandbox = false,
+  socialLinks = [],
+}: {
+  isSandbox?: boolean;
+  socialLinks?: readonly PublicSocialLinkDto[];
+}) {
   return (
     <footer className={styles.footer}>
       <div className={`${styles.container} ${styles.footerInner}`}>
@@ -230,9 +273,22 @@ export function PrototypeFooter({ isSandbox = false }: { isSandbox?: boolean }) 
             ? "Prototype homepage · foto asli belum dimasukkan · sebagian teks masih contoh"
             : "Personal Digital Ecosystem · davidatha.my.id · foto asli belum dimasukkan"}
         </p>
-        <Link href={isSandbox ? "/" : "/profile"} className={styles.textLink}>
-          {isSandbox ? "Kembali ke beranda" : "Buka profil"}
-        </Link>
+        <div className="flex flex-wrap items-center gap-4">
+          {socialLinks.map((link) => (
+            <a
+              key={link.id}
+              href={link.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={styles.textLink}
+            >
+              {link.label || link.platform}
+            </a>
+          ))}
+          <Link href={isSandbox ? "/" : "/profile"} className={styles.textLink}>
+            {isSandbox ? "Kembali ke beranda" : "Buka profil"}
+          </Link>
+        </div>
       </div>
     </footer>
   );
